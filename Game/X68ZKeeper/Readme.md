@@ -1,6 +1,6 @@
 # 「X68ZKeeper(えっくすろくはちぜっときーぱー)」  -X68000-GAME-  
  <img width="640" alt="title" src="../../Material/202506030029120539.png">
-
+[[WebX68kで今すぐ遊ぶ！]](https://uraraworks.github.io/WebX68k/?cpu=25&ram=12&fd1=https://cdn.jsdelivr.net/gh/kata68k/X68000@master/Game/X68ZKeeper/X68ZKP007.LZH&run=1)  
 
 ## 概要  
 好きなゲームを記憶だけで作ってみました。  
