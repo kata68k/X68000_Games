@@ -70,7 +70,7 @@ HARDモード選択時、レジュームした時の状態で再開できる。
 * ZMUSIC.X ver2.08  
 
 ## ダウンロード  
-[[Download]](https://github.com/kata68k/X68000/blob/master/Game/SuiKata/SUIKATA013.LZH)	ver0.1.3(2026/12/02)  
+[[Download]](https://github.com/kata68k/X68000/blob/master/Game/SuiKata/SUIKATA013.lzh)	ver0.1.3(2026/12/02)  
 
 ## やることリスト  
 *  処理負荷改善 10MHz機/16MHz機/24MHz機  
