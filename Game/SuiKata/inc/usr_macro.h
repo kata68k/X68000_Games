@@ -226,8 +226,9 @@
                                         (((((val) >> 16) & 0xFF) << 5) >> 8) << 6 | \
                                         (((((val) >>  8) & 0xFF) << 5) >> 8) << 11 )
 
-#define SetXSPinfo(V,H,PAL,PRI)	(0xCFFFU & (((V & 0x01U)<<15U) | ((H & 0x01U)<<14U) | ((PAL & 0xFU)<<8U) | (PRI & 0xFFU)))
+#define SetXSPinfo(V,H,PAL,PRI)	        (0xCFFFU & (((V & 0x01U)<<15U) | ((H & 0x01U)<<14U) | ((PAL & 0xFU)<<8U) | (PRI & 0x3FU)))
 #define SetBGcode(V,H,PAL,PCG)	(0xCFFFU & (((V & 0x01U)<<15U) | ((H & 0x01U)<<14U) | ((PAL & 0xFU)<<8U) | (PCG & 0xFFU)))
+#define SetBGcodeEx(V,H,BNK,PAL,PCG)	(0xFFFFU & (((V & 0x01U)<<15U) | ((H & 0x01U)<<14U) | ((BNK & 0xFU)<<12U) | ((PAL & 0xFU)<<8U) | (PCG & 0xFFU)))
 #define SetBGcode2(V,H,PAL)	(0xCF00U & (((V & 0x01U)<<15U) | ((H & 0x01U)<<14U) | ((PAL & 0xFU)<<8U) ))
 #define GetSPpal(x)             (x & 0xF00U)
 

@@ -19,28 +19,16 @@
 #else   /* CNF_XSP 0 */
 #endif  /* CNF_XSP */
 
-/* ＰＣＧデータ */
-int8_t		sp_list[PCG_MAX][256]	=	{0};
-uint32_t	sp_list_max	=	0u;
-static size_t	sp_dat_size[PCG_MAX]	=	{0};
-
-int8_t		pal_list[PAL_MAX][256]	=	{0};
-uint32_t	pal_list_max	=	0u;
-static size_t	pal_dat_size[PAL_MAX]	=	{0};
-
 /*
 	XSP 用 PCG 配置管理テーブル
 	スプライト PCG パターン最大使用数 + 1 バイトのサイズが必要。
 */
-int8_t pcg_alt[PCG_MAX + 1];	/* XSP 用 PCG 配置管理テーブル	スプライト PCG パターン最大使用数 + 1 バイトのサイズが必要。*/
-int8_t pcg_dat[PCG_MAX * 128];	/* ＰＣＧデータファイル読み込みバッファ */
-uint16_t pal_dat[ 256 ];		/* パレットデータファイル読み込みバッファ */
 int8_t g_bSP = FALSE;
+static int16_t	g_PCG_Num_MAX = 0;
 
 /* 構造体定義 */
 /* 関数のプロトタイプ宣言 */
-void sp_dataload(void);
-void PCG_INIT(void);
+void PCG_INIT(int16_t);
 void PCG_ON(void);
 void PCG_OFF(void);
 int8_t Get_SP_Sns(void);
@@ -52,6 +40,7 @@ void PCG_COL_SHIFT(int16_t, int16_t);
 void PCG_PUT_1x1(int16_t, int16_t, int16_t, int16_t);
 void PCG_PUT_2x1(int16_t, int16_t, int16_t, int16_t);
 void PCG_PUT_2x2(int16_t, int16_t, int16_t, int16_t);
+void BG_put(int16_t, int16_t, int16_t, int16_t, int16_t);
 void BG_put_Clr(int16_t, int16_t, int16_t, int16_t, int16_t);
 void BG_put_String(int16_t, int16_t, int16_t, int8_t *, int16_t);
 void BG_put_Number10(int16_t, int16_t, int16_t, uint32_t);
@@ -66,101 +55,82 @@ void BG_TEXT_SET(int8_t *, int16_t, int16_t, int16_t, int16_t);
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-void sp_dataload(void)
+void PCG_INIT(int16_t num)
 {
-#if 0
-	FILE *fp;
-	int8_t sBuf[128];
-#endif
-	unsigned int i,j;
+	uint32_t	i;
+#if  CNF_XSP
+#else   /* CNF_XSP 0 */
+	int32_t		ret;
+	uint32_t	j;
+#endif  /*CNF_XSP*/
 
-	/*-----------------[ ＰＣＧデータ読み込み ]-----------------*/
-	for(i = 0, j = 0; i < sp_list_max; i++)
-	{
-		int32_t	FileSize;
-		
-		if(GetFileLength(sp_list[i], &FileSize) == -1)
-		{
+#if  CNF_XSP
+	puts("XSP mode");
+#else   /* CNF_XSP 0 */
+	puts("SP/BG mode");
+	#if XEiJ_Ex_SP
+//	*XEiJ_ExSP_BNKCTRL = Mbset(*XEiJ_ExSP_BNKCTRL, (Bit_2|Bit_1|Bit_0), (Bit_2|Bit_0));	/* バンク制御レジスタ */
+//	*XEiJ_ExSP_BNKSEL = Mbset(*XEiJ_ExSP_BNKSEL, (Bit_11|Bit_10|Bit_9|Bit_8), 0);	/* バンク選択レジスタ */
+	#endif
+#endif  /*CNF_XSP*/
 
-		}
-		else
-		{
-			if(FileSize != 0)
-			{
-				/* メモリに登録 */
-				sp_dat_size[i] = (int32_t)File_Load(sp_list[i], &pcg_dat[j * 128], sizeof(int8_t), FileSize);
-				printf("SP File %2d = %s = size(%d[byte]=%d)\n", i, sp_list[i], sp_dat_size[i], FileSize);
-				j += (FileSize/128);
-			}
-		}
-	}
-
-#if 0
-	fp = fopen( "data/sp/BALL.SP" , "rb" ) ;
-//	fp = fopen( "SP_DATA/SAKANA.SP" , "rb" ) ;
-	j = fread( pcg_dat
-			,  128		/* 1PCG = 128byte */
-			,  PCG_MAX	/* PCGの数 */
-			,  fp
-	) ;
-	fclose( fp ) ;
-#endif
-	for( i = 0; i < PCG_MAX; i++ )
-	{
-		_iocs_sp_defcg( i, 1, &pcg_dat[i * 128] );
-	}
+	/* スプライトの初期化 */
+	g_bSP = FALSE;
 	
-#if 0
-	/*-----------[ PCG データを縦画面用に 90 度回転 ]-----------*/
+	g_PCG_Num_MAX = num;	/* PCGの定義数 */
 
-	for (i = 0; i < 256; i++) {
-		pcg_roll90(&pcg_dat[i * 128], 1);
+#ifdef DEBUG	/* デバッグコーナー */
+	printf("PCG_INIT(%d)\n", g_PCG_Num_MAX);
+#endif
+
+#if  CNF_XSP
+#else
+	/* スプライトの初期化 */
+	ret = SP_INIT_Ex();
+	if(ret < 0)
+		{
+		printf("PCG_INIT SP_INIT_Ex() error\n", ret);
+		return;
+		}
+	/*スプライトレジスタ初期化*/
+	for( j = 0x80000000; j < 0x80000000 + PCG_CODE_MAX; j++ )
+		{
+		ret = _iocs_sp_regst(j,-1,0,0,0,0);
+#ifdef DEBUG	/* デバッグコーナー */
+		if(ret < 0)
+			{
+			printf("PCG_INIT _iocs_sp_regst() error\n", ret);
+			}
+#endif
+		}
+	for( i = 0; i < PCG_CODE_MAX; i++ )
+	{
+		ret = _iocs_sp_cgclr(i);			/* スプライトクリア */
+#ifdef DEBUG	/* デバッグコーナー */
+		if(ret < 0)
+		{
+			printf("PCG_INIT _iocs_sp_regst() error\n", ret);
+	}
+#endif
 	}
 #endif
 	
-	/*--------[ スプライトパレットデータ読み込みと定義 ]--------*/
+	PCG_ON();
 
-#if 1
-	for(i = 0; i < pal_list_max; i++)
+#if  CNF_XSP
+#else
+	for( i = 0; i < sizeof(g_pcg_alt); i++ )
 	{
-		int32_t	FileSize;
-		
-		if(GetFileLength(pal_list[i+1], &FileSize) == -1)
-		{
-
-		}
-		else
-		{
-			if(FileSize != 0)
-			{
-				/* メモリに登録 */
-				pal_dat_size[i] = (int32_t)File_Load(pal_list[i+1], &pal_dat[i*16], sizeof(int8_t), FileSize);
-				printf("PAL File %2d = %s = size(%d[byte]=%d)\n", i+1, pal_list[i+1], pal_dat_size[i], FileSize);
-			}
-		}
-	}
-	/* スプライトパレットに転送 */
-	for( i = 0 ; i < 256 ; i++ )
-	{
-		_iocs_spalet( (i&15) | (1<<0x1F) , i/16 + 1, pal_dat[i] ) ;
-	}
-#else	
-	sprintf(sBuf, "%s/sp/BALL.PAL", Get_DataList_Path());
-	fp = fopen( sBuf, "rb" ) ;
-//	fp = fopen( "data/sp/BALL.PAL" , "rb" ) ;
-//	fp = fopen( "SP_DATA/SAKANA.PAL" , "rb" ) ;
-	fread( pal_dat
-		,  2		/* 1palet = 2byte */
-		,  256		/* 16palet * 16block */
-		,  fp
-		) ;
-	fclose( fp ) ;
-	/* スプライトパレットに転送 */
-	for( i = 0 ; i < 256 ; i++ )
-	{
-		_iocs_spalet( (i&15) | (1<<0x1F) , i/16 + 1, pal_dat[i] ) ;
+		_iocs_sp_defcg( i, SP_16x16, &g_pcg_dat[i * SP_16_SIZE] );
 	}
 #endif
+	
+	PCG_BG_INIT();	/* BG初期化 */
+
+	for(i = 0; i < PAL_MAX; i++)
+	{
+		PCG_Set_PAL_Data(i, i, 0);	/* パレット設定 */
+	}
 
 }
 
@@ -171,28 +141,9 @@ void sp_dataload(void)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-void PCG_INIT(void)
+void PCG_BG_INIT(void)
 {
-	uint32_t	i, j;
-#if  CNF_XSP
-#else   /* CNF_XSP 0 */
-	uint32_t	uPCG_num;
-#endif  /*CNF_XSP*/
-
-	/* スプライトの初期化 */
-	g_bSP = FALSE;
-	/* スプライトの初期化 */
-	_iocs_sp_init();			/* スプライトの初期化 */
-	
-	/*スプライトレジスタ初期化*/
-	for( j = 0x80000000; j < 0x80000000 + 128; j++ )
-	{
-		_iocs_sp_regst(j,-1,0,0,0,0);
-	}
-	for( i = 0; i < 256; i++ )
-	{
-		_iocs_sp_cgclr(i);			/* スプライトクリア */
-	}
+	uint32_t	i;
 
 	//	_iocs_bgctrlgt(1);					/* BGコントロールレジスタ読み込み */
 	_iocs_bgscrlst(0,0,0);					/* BGスクロールレジスタ設定 */
@@ -201,41 +152,15 @@ void PCG_INIT(void)
 	_iocs_bgtextcl(1,SetBGcode(0,0,0,0));	/* BGテキストクリア */
 	//	BGTEXTGT(1,1,0);					/* BGテキスト読み込み */
 
-#if  CNF_XSP
-	PCG_XSP_INIT();		/* XSP初期化 */
-#else   /* CNF_XSP 0 */
-
-	puts("SP/BG mode");
-	
-	/* スプライト管理用バッファのクリア */
-	for(uPCG_num = 0; uPCG_num < PCG_MAX; uPCG_num++)
+	/* BGの設定用（XSP以外はSPの設定） */
+	for( i = 0; i < PCG_8x8_AREA; i++ )
 	{
-		memset(&g_stPCG_DATA[uPCG_num], 0, sizeof(ST_PCG) );
+		_iocs_sp_defcg( i, SP_8x8, &g_pcg_dat[i * SP_8_SIZE] );
 	}
-
-#endif  /*CNF_XSP*/
-}
-
-/*===========================================================================================*/
-/* 関数名	：	*/
-/* 引数		：	*/
-/* 戻り値	：	*/
-/*-------------------------------------------------------------------------------------------*/
-/* 機能		：	*/
-/*===========================================================================================*/
-void PCG_XSP_INIT(void)
-{
-#if  CNF_XSP
-	puts("XSP mode");
-    /*---------------------[ XSP を初期化s ]---------------------*/
-	PCG_ON();			/* SP 初期化 */
-
-	xsp_mode(2);
-
-//	xsp_vertical(1);    /* 縦画面モード */
-
-	/*---------------------[ XSP を初期化e ]---------------------*/
-#endif  /*CNF_XSP*/
+	for( i = 0; i < PCG_16x16_AREA; i++ )
+	{
+		_iocs_sp_defcg( i, SP_16x16, &g_pcg_dat[i * SP_16_SIZE] );
+	}
 }
 
 /*===========================================================================================*/
@@ -247,28 +172,43 @@ void PCG_XSP_INIT(void)
 /*===========================================================================================*/
 void PCG_ON(void)
 {
-	if(Get_SP_Sns() == FALSE)
+	if(Get_SP_Sns() == TRUE)
 	{
+		return;
+	}
+
+	_iocs_sp_on();				/* スプライト表示をＯＮ */
+	
 #if  CNF_XSP
-    	xsp_on();			/* XSP ON */
+    /*---------------------[ XSP を初期化s ]---------------------*/
+	xsp_on();			/* XSP ON */
 
-		xsp_pcgmask_on(0, Mmax(PCG_16x16_AREA - 1, 0));		/* 0-PCG_16x16_AREA-1 */		
-		xsp_pcgmask_on(0x80, 0xFF);							/* 128-255 */
+	xsp_mode(2);
 
-		xsp_pcgdat_set(pcg_dat, pcg_alt, sizeof(pcg_alt));  /* PCG データと PCG 配置管理をテーブルを指定 */
+	xsp_pcgmask_on(0, Mmax(PCG_16x16_AREA - 1, 0));		/* 0-PCG_16x16_AREA-1 */
 
-#if CNF_VDISP
+	xsp_pcgdat_set(g_pcg_dat, g_pcg_alt, sizeof(g_pcg_alt));  /* PCG データと PCG 配置管理をテーブルを指定 */
+
+#if 0
+	/*-----------[ PCG データを縦画面用に 90 度回転 ]-----------*/
+	for (i = 0; i < 256; i++) {
+		pcg_roll90(&g_pcg_dat[i * SP_16_SIZE], 1);
+	}
+#endif
+
+//	xsp_vertical(1);    /* 縦画面モード */
+
+	#if CNF_VDISP
 		xsp_vsyncint_on(App_VsyncProc);		/* 帰線期間割り込み開始 */
-#endif
+	#endif
 
-#if CNF_RASTER
+	#if CNF_RASTER
 		xsp_hsyncint_on(App_RasterProc);	/* ラスタ割り込み開始 */
-#endif
-
+	#endif
+	/*---------------------[ XSP を初期化e ]---------------------*/
 #else   /* CNF_XSP 0 */
 #endif  /*CNF_XSP*/
 		g_bSP = TRUE;
-	}
 }
 
 /*===========================================================================================*/
@@ -284,12 +224,12 @@ void PCG_OFF(void)
 	{
 		g_bSP = FALSE;
 #if  CNF_XSP
-#if CNF_RASTER
+	#if CNF_RASTER
 		xsp_hsyncint_off();		/* ラスタ割り込み開始 */
-#endif
-#if CNF_VDISP
+	#endif
+	#if CNF_VDISP
 		xsp_vsyncint_off();		/* 帰線期間割り込み開始 */
-#endif
+	#endif
 		xsp_off();			/* XSP OFF */
 #else   /* CNF_XSP 0 */
 
@@ -317,8 +257,11 @@ int8_t Get_SP_Sns(void)
 /*===========================================================================================*/
 void BG_ON(int16_t nNum)
 {
-	if(Get_SP_Sns() == TRUE)
+	if(Get_SP_Sns() == FALSE)
 	{
+		return;
+	}
+
 		if(nNum == 0)
 		{
 			_iocs_bgctrlst(0, 0, 1);	/* ＢＧ０表示ＯＮ */
@@ -331,7 +274,6 @@ void BG_ON(int16_t nNum)
 		{
 
 		}
-	}
 }
 
 /*===========================================================================================*/
@@ -343,8 +285,11 @@ void BG_ON(int16_t nNum)
 /*===========================================================================================*/
 void BG_OFF(int16_t nNum)
 {
-	if(Get_SP_Sns() == TRUE)
+	if(Get_SP_Sns() == FALSE)
 	{
+		return;
+	}
+
 		if(nNum == 0)
 		{
 			_iocs_bgctrlst(0, 0, 0);	/* ＢＧ０表示ＯＦＦ */
@@ -357,7 +302,6 @@ void BG_OFF(int16_t nNum)
 		{
 
 		}
-	}
 }
 
 /*===========================================================================================*/
@@ -369,6 +313,10 @@ void BG_OFF(int16_t nNum)
 /*===========================================================================================*/
 void PCG_START_SYNC(int16_t count)
 {
+	if(Get_SP_Sns() == FALSE)
+	{
+		return;
+	}
 #if  CNF_XSP
 //	xsp_vsync(count);
 	xsp_vsync2(count);  /* 垂直同期 */
@@ -386,7 +334,14 @@ void PCG_START_SYNC(int16_t count)
 /*===========================================================================================*/
 void PCG_END_SYNC(int16_t count)
 {
-	PCG_Main();	/* スプライト管理 */
+	if(Get_SP_Sns() == FALSE)
+	{
+		/* 垂直同期 */
+		wait_vdisp(count);	/* 約count／60秒待つ	*/
+		return;
+	}
+
+	PCG_Main(g_PCG_Num_MAX);	/* スプライト管理 */
 
 #if  CNF_XSP
     /* スプライトを一括表示する */
@@ -431,6 +386,44 @@ void PCG_COL_SHIFT(int16_t Col, int16_t Count)
 		for(i = 0; i < 16; i++)
 		{
 			*(pSP_PAL + ((i + Count) % 16)) = temp[i];
+		}
+	}
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_COL_SHIFT_ZERO(int16_t Col, int16_t Count)
+{
+	int16_t *pSP_PAL;
+	int16_t i, j;
+	int16_t temp[16];
+
+	pSP_PAL = (int16_t *)0xE82200;	/* スプライトのカラーテーブル０番  */
+
+	if(Col < 16)
+	{
+		pSP_PAL += (Col * 16);	/* 目的のパレット移動 */
+
+		// オリジナルの配列を一時的な配列にコピー
+		for(i = 0; i < 16; i++)
+		{
+			temp[i] = *(pSP_PAL + i);
+		}
+		// 要素をずらす
+		j = 1;
+		for(i = Count; i < 16; i++)
+		{
+			*(pSP_PAL + j) = temp[i];
+			j++;
+		}
+		for(i = 1; i < Count; i++)
+		{
+			*(pSP_PAL + j) = temp[i];
+			j++;
 		}
 	}
 }
@@ -508,6 +501,120 @@ void PCG_PUT_3x3(int16_t x, int16_t y, int16_t pt, int16_t info)
 #else   /* CNF_XSP 0 */
 #endif  /* CNF_XSP */
 }
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_PRI_CHG(ST_PCG	*p_stPCG, int16_t pri)
+{
+#if  CNF_XSP
+	int16_t	i;
+	for(i=0; i < p_stPCG->Pat_DataMax; i++)
+	{
+		*(p_stPCG->pPatCodeTbl + i) &= 0xFF00;
+		*(p_stPCG->pPatCodeTbl + i) |= (pri & 0x3F);	/* プライオリティ */
+	}
+#else   /* CNF_XSP 0 */
+#endif  /* CNF_XSP */
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_PAL_CHG(ST_PCG	*p_stPCG, int16_t pal)
+{
+#if  CNF_XSP
+	int16_t	i;
+	for(i=0; i < p_stPCG->Pat_DataMax; i++)
+	{
+		*(p_stPCG->pPatCodeTbl + i) &= 0xF0FF;
+		*(p_stPCG->pPatCodeTbl + i) |= (pal << 8);	/* カラーテーブルをリセット */
+	}
+#else   /* CNF_XSP 0 */
+#endif  /* CNF_XSP */
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_PAL_CHG_SINGLE(ST_PCG	*p_stPCG, int16_t pal, int16_t DataNum )
+{
+#if  CNF_XSP
+	if(pal > 15)return;
+
+	if(DataNum >= p_stPCG->Pat_DataMax)return;
+
+	*(p_stPCG->pPatCodeTbl + DataNum) &= 0xF0FF;
+	*(p_stPCG->pPatCodeTbl + DataNum) |= (pal << 8);	/* カラーテーブルをリセット */
+#else   /* CNF_XSP 0 */
+#endif  /* CNF_XSP */
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_PAL_GET(ST_PCG	*p_stPCG, int16_t *pal)
+{
+#if  CNF_XSP
+	if(p_stPCG != NULL)
+	{
+		*pal = (*(p_stPCG->pPatCodeTbl) & 0xF00u) >> 8u;
+	}
+#else   /* CNF_XSP 0 */
+#endif  /* CNF_XSP */
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_INFO_CHG(ST_PCG *p_stPCG, int8_t v, int8_t h, int8_t pal, int8_t pri)
+{
+#if  CNF_XSP
+	int16_t	i;
+	int16_t	mask = 0x0000;
+
+	if(v < 0)mask |= 0x8000;
+	if(h < 0)mask |= 0x4000;
+	if(pal < 0)mask |= 0x0F00;
+	if(pri < 0)mask |= 0x00FF;
+	for(i=0; i < p_stPCG->Pat_DataMax; i++)
+	{
+		*(p_stPCG->pPatCodeTbl + i) &= mask;
+		*(p_stPCG->pPatCodeTbl + i) |= SetXSPinfo( v, h, pal, pri );
+	}
+#else   /* CNF_XSP 0 */
+#endif  /* CNF_XSP */
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void PCG_SET_ANIME(ST_PCG	*p_stPCG, int16_t anime)
+{
+	if(p_stPCG != NULL)
+	{
+		p_stPCG->Anime_old = p_stPCG->Anime;
+		p_stPCG->Anime = anime;
+	}
+}
 
 /*===========================================================================================*/
 /* 関数名	：	*/
@@ -543,6 +650,23 @@ void BG_put_Clr(int16_t nPage, int16_t x1, int16_t y1, int16_t x2, int16_t y2)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
+void BG_put(int16_t x, int16_t y, int16_t pal, int16_t Page, int16_t pat)
+{
+	int16_t bx, by;
+
+	bx = Mdiv8(x);
+	by = Mdiv8(y);
+
+	_iocs_bgtextst(Page, bx, by, SetBGcode( 0, 0, pal, pat));		/* BGテキスト設定 */
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
 void BG_put_String(int16_t x, int16_t y, int16_t pal, int8_t *sStr, int16_t nLen)
 {
 	int16_t i = 0;
@@ -553,7 +677,7 @@ void BG_put_String(int16_t x, int16_t y, int16_t pal, int8_t *sStr, int16_t nLen
 
 	for (i = 0; i < nLen; i++)
 	{
-		_iocs_bgtextst( 0, bx + i, by, SetBGcode( 0, 0, pal, *(sStr + i)));		/* BGテキスト設定 */
+		_iocs_bgtextst(BG_P0, bx + i, by, SetBGcode( 0, 0, pal, *(sStr + i)));		/* BGテキスト設定 */
     }
 }
 
@@ -589,7 +713,7 @@ void BG_put_Number10(int16_t x, int16_t y, int16_t pal, uint32_t uNum)
 			pat = 0;
 		}
 
-		_iocs_bgtextst( 0, bx + 7-i, by, SetBGcode( 0, 0, pal, pat));		/* BGテキスト設定 */
+		_iocs_bgtextst( BG_P0, bx + 7-i, by, SetBGcode( 0, 0, pal, pat));		/* BGテキスト設定 */
 
 		uDigit1 *= 10;
 		uDigit2 *= 10;
@@ -632,7 +756,18 @@ void BG_TEXT_SET(int8_t *fname, int16_t nPage, int16_t nPal, int16_t nX_ofst, in
 	y_bg_ofst = Mdiv8(nY_ofst);
 	x_max = Mmin((x_max + x_bg_ofst), 32);
 	y_max = Mmin((y_max + y_bg_ofst), 32);
+#if 0
+	/* 左側から中央 */
+	for(y = 0; y < y_max; y++)
+	{
+		for(x = 0; x < x_max; x++)
+		{
+			_iocs_bgtextst(nPage, x + x_bg_ofst, y + y_bg_ofst, SetBGcode(0,0,nPal,map_data[y][x]));		/* BGテキスト設定 */
+		}
+	}
+#endif
 
+#if 1	/* スイカタ */
 	/* 上段 */
 	for(y=0; y<3; y++)
 	{
@@ -657,6 +792,8 @@ void BG_TEXT_SET(int8_t *fname, int16_t nPage, int16_t nPal, int16_t nX_ofst, in
 			_iocs_bgtextst(nPage, x + x_bg_ofst, y + y_bg_ofst, SetBGcode(0,1,nPal,map_data[y][x]));		/* BGテキスト設定(垂直(左右)反転) */
 		}
 	}
+#endif
+
 #if 0
 	for(y=0; y<16; y++)
 	{
@@ -695,6 +832,24 @@ void BG_TEXT_SET(int8_t *fname, int16_t nPage, int16_t nPal, int16_t nX_ofst, in
 		}
 	}
 #endif
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t BG_TEXT_GET(int16_t nPage, int16_t x, int16_t y)
+{
+	int16_t ret;
+	ret = _iocs_bgtextgt(nPage, Mdiv8(x), Mdiv8(y));
+	if(ret > 0)
+	{
+		ret &= 0xFF;
+	}
+	return ret;	/* パターン番号のみ */
 }
 
 #endif	/* IF_PCG_C */

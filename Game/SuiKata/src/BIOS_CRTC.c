@@ -68,6 +68,8 @@ volatile uint16_t	*CRTC_R21 = (uint16_t *)0xE8002Au;
 volatile uint16_t	*CRTC_R22 = (uint16_t *)0xE8002Cu;
 volatile uint16_t	*CRTC_R23 = (uint16_t *)0xE8002Eu;
 
+volatile uint16_t	*CRTC_480 = (uint16_t *)0xE80480u;	/* CRTC動作ポート */
+
 volatile uint16_t	*SP_CRTC_0A = (uint16_t *)0xEB080Au;
 volatile uint16_t	*SP_CRTC_0C = (uint16_t *)0xEB080Cu;
 volatile uint16_t	*SP_CRTC_0E = (uint16_t *)0xEB080Eu;
@@ -963,6 +965,47 @@ int16_t CRTC_G0_Scroll_16(int16_t pos_x, int16_t pos_y)
 	*CRTC_R19 = (uint16_t)buf;
 
 	return ret;
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t CRTC_Image_Get(void)
+{
+	int16_t	ret = 0;
+	static int8_t s_bFlag = FALSE;
+	static int8_t s_cCount = 0;
+
+	if((*CRTC_480 & Bit_0) != 0u)
+	{
+//		printf("CRT()=0x%x 出力モード\n", *CRTC_480);
+//		KeyHitESC();	/* デバッグ用 */
+//		*CRTC_480 = Mbclr(*CRTC_480, Bit_0);		/* 出力モード */
+//		printf("CRT()=0x%x 出力モード\n", *CRTC_480);
+//		KeyHitESC();	/* デバッグ用 */
+	}
+	else
+	{
+		if(s_bFlag == FALSE)
+		{
+			s_bFlag = TRUE;
+			printf("CRT()=0x%x 入力モード(変更前)\n", *CRTC_480);
+	//		KeyHitESC();	/* デバッグ用 */
+	//		*CRTC_R21 = Mbset(*CRTC_R21, 0x03FF, 0x0F);	/* CRTC R21 */
+			*CRTC_480 = Mbset(*CRTC_480, Bit_0, 1);	/* 入力モード */
+	//		*CRTC_480 = 1;	/* 入力モード */
+			printf("CRT()=0x%x 入力モード(変更後)\n", *CRTC_480);
+	//		KeyHitESC();	/* デバッグ用 */
+		}
+	}
+	printf("CRT()=0x%x 監視(%03d)\n", *CRTC_480, s_cCount++);
+	printf("\033[1A");	/* $1B ESC[1A 1行上に移動 */
+	
+    return ret;
 }
 
 #endif	/* BIOS_CRTC_C */

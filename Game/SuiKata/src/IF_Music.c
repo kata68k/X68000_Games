@@ -450,33 +450,16 @@ int32_t Music_Play(uint8_t bPlayNum)
 #else
 //	printf("Music File %2d = %s\n", bPlayNum, music_list[bPlayNum]);
 	memset(sZPD_File_Name, 0, sizeof(sZPD_File_Name));
-	strcpy(&sZPD_File_Name[0], &music_list[bPlayNum][0]);
-	
-	dot = strrchr(sZPD_File_Name, '.');	/* 拡張子の.のアドレスを出す */
 
-	if(dot)
-	{
-		*dot = '\0';	/* .以降を終端で置き換え */
-		strcat(sZPD_File_Name, ".");
-		strcat(sZPD_File_Name, "ZPD");	/* ZPDに変更 */
-		if(Get_FileAlive(sZPD_File_Name) == 0)
-		{
-			ret = (int32_t)m_adpcm_block(sZPD_File_Name);
-//			printf("Music ZPDFile %2d = %s(%d)\n", bPlayNum, sZPD_File_Name, ret);
-		}
-		else
-		{
-			memset(sZPD_File_Name, 0, sizeof(sZPD_File_Name));
-			/* ZMDから探す */
+	/* リストから対象ファイルを指定して中身をサーチする */
 			if(Get_ZPDFileName(&music_list[bPlayNum][0], &sZPD_File_Name[0]) == 0)
 			{
 				int8_t	sFilePath[256];
 				memset(sFilePath, 0, sizeof(sFilePath));
 				strcpy(&sFilePath[0], &music_list[bPlayNum][0]);
-				
 				dot = strrchr(sFilePath, '\\');	/* 拡張子の\のアドレスを出す */
 
-				if(dot)
+		if(dot != NULL)
 				{
 					*dot = '\0';	/* .以降を終端で置き換え */
 					strcat(sFilePath, "\\");
@@ -486,14 +469,47 @@ int32_t Music_Play(uint8_t bPlayNum)
 					{
 //						printf("file = %s\n", &sFilePath[0]);
 						ret = (int32_t)m_adpcm_block(sFilePath);
+//				ret = (int32_t)m_adpcm_block(sZPD_File_Name);	// ERROR 62
+				if(ret != 0)
+				{
+					printf("Music ZPDFile %2d = %s(%d)\n", bPlayNum, sFilePath, ret);
+					printf("Music File %2d = %s\n", bPlayNum, music_list[bPlayNum]);
+					printf("zmd_play error %d\n", ret);
+				}
 					}
+			else	/* ZPDがない場合 */
+			{
+//				printf("Music File %2d = %s\n", bPlayNum, music_list[bPlayNum]);
+//				printf("zmd_play error ZPD lost %d\n", ret);
+			}
+		}
+	}
+	else	/* ZMDと同じ名前のZPDファイルを探す */
+	{
+		strcpy(&sZPD_File_Name[0], &music_list[bPlayNum][0]);
+		
+		dot = strrchr(sZPD_File_Name, '.');	/* 拡張子の.のアドレスを出す */
+
+		if(dot != NULL)
+		{
+			*dot = '\0';	/* .以降を終端で置き換え */
+			strcat(sZPD_File_Name, ".");
+			strcat(sZPD_File_Name, "ZPD");	/* ZPDに変更 */
+			if(Get_FileAlive(sZPD_File_Name) == 0)	/* ファイル名と同じZPDファイルがある */
+			{
+				ret = (int32_t)m_adpcm_block(sZPD_File_Name);
+				if(ret != 0)
+				{
+					printf("Music ZPDFile %2d = %s(%d)\n", bPlayNum, sZPD_File_Name, ret);
+					printf("Music File %2d = %s\n", bPlayNum, music_list[bPlayNum]);
+					printf("zmd_play error %d\n", ret);
 				}
 			}
-			else
+			else	/* ZPDがない場合 */
 			{
-				/* 何もしない */
+//				printf("Music File %2d = %s\n", bPlayNum, music_list[bPlayNum]);
+//				printf("zmd_play error ZPD lost %d\n", ret);
 			}
-
 		}
 	}
 
@@ -943,28 +959,28 @@ int32_t	M_Play(int16_t Num, int16_t Key)
 		}
 		case 1:
 		{
-			strcpy(uMML, "o5(g>g2)");	/* OK */
+			strcpy(uMML, "@137v15o5(g>g2)");	/* OK */
 			break;
 		}
 		case 2:
 		{
-			strcpy(uMML, "o4(g2<g)");	/* OK */
+			strcpy(uMML, "@137v15o4(g2<g)");	/* OK */
 			break;
 		}
 		case 3:
 		{
-			sprintf(uMML, "o1k %d d+1", Key % 80);	/* OK */
+			sprintf(uMML, "@137v15o1k %d d+1", Key % 80);	/* OK */
 			break;
 		}
 		case 4:
 		{
-			sprintf(uMML, "(o3d*96,e),48", Key % 80);	/* OK */
+			sprintf(uMML, "@137v15(o3d*96,e),48", Key % 80);	/* OK */
 			break;
 		}
 		case 5:
 		{
 			//strcpy(uMML, "t100@200v15o0k0d+1");	/* OK */
-			strcpy(uMML, "o4(g2<g)");	/* OK */
+			strcpy(uMML, "@137v15o4(g2<g)");	/* OK */
 			break;
 		}
 		default:

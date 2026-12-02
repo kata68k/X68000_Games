@@ -104,7 +104,7 @@ void G_VIDEO_PRI(uint8_t);
 void G_HOME(uint8_t);
 void G_Palette_INIT(void);
 void G_PaletteSetZero(void);
-void G_PaletteSet(int16_t, int16_t);
+void G_PaletteSet(int16_t, int32_t);
 int16_t	G_Stretch_Pict( int16_t , uint16_t , int16_t , uint16_t , uint8_t , int16_t , uint16_t, int16_t, uint16_t, uint8_t );
 int16_t G_Stretch_Pict_toVRAM(int16_t, int16_t, uint8_t, uint8_t, uint8_t, uint8_t, uint16_t *, uint16_t, uint16_t, int8_t, uint8_t);
 int16_t G_Stretch_Pict_To_Mem( uint16_t	*, uint16_t, uint16_t, uint16_t	*, uint16_t, uint16_t);
@@ -137,6 +137,8 @@ void G_Img_V_H_Cnv(uint16_t *, uint16_t *, uint16_t, uint16_t, uint16_t);
 void G_Mem_Cnv_Pal(uint16_t *, uint16_t , uint16_t , int16_t);
 int16_t G_Pal_Set(uint8_t);
 int16_t G_Pal_Get(uint8_t);
+int16_t G_SP_to_GR_Load(int8_t* , uint32_t , int16_t* , uint32_t , int16_t , int16_t , uint16_t );
+int16_t G_STG68K_to_GR_Load(int8_t* , uint32_t , int16_t* , uint32_t , int8_t* , uint32_t , int16_t , int16_t , uint16_t, int8_t );
 
 /* 関数 */
 /*===========================================================================================*/
@@ -219,6 +221,10 @@ int16_t Get_PicImagePallet(uint8_t bNum)
 	int16_t	ret = 0;
 	uint32_t	i;
 
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return ret;	/* 65536色はパレット変更不可にする */
+
 	/* パレットの取得 */
 	for(i=0; i<G_PAL_MAX; i++)
 	{
@@ -239,6 +245,10 @@ int16_t Get_PicImagePalletTmp(uint16_t *G_Pal_Tmp)
 {
 	int16_t	ret = 0;
 	uint32_t	i;
+
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return ret;	/* 65536色はパレット変更不可にする */
 
 	/* パレットの取得 */
 	for(i=0; i<G_PAL_MAX; i++)
@@ -262,6 +272,10 @@ int16_t Set_PicImagePalletTmp(uint16_t *G_Pal_Tmp)
 	int16_t	ret = 0;
 	uint32_t	i;
 
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return ret;	/* 65536色はパレット変更不可にする */
+
 	/* パレットの取得 */
 	for(i=0; i<G_PAL_MAX; i++)
 	{
@@ -284,6 +298,10 @@ int16_t Set_PicImagePallet(uint8_t bNum)
 	uint32_t	i;
 	uint32_t	offset_val;
 	
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return ret;	/* 65536色はパレット変更不可にする */
+
 	/* パレットの設定 */
 	switch(g_stCG_LIST[bNum].bType)
 	{
@@ -379,6 +397,27 @@ void Set_Pallet_Shift(int16_t Col, int16_t Count)
 			*(pCG_PAL + ((i + Count) % 16)) = temp[i];
 		}
 	}
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+void	G_Palette_HALF(void)
+{
+	int16_t i;
+	uint16_t uGpal[256];
+
+	Get_PicImagePalletTmp(&uGpal[0]);	/* 現在のパレットを退避 */
+	for(i=0; i < 256; i++)
+	{
+		uGpal[i] = SetRGB(GetR(uGpal[i]) / 2, GetG(uGpal[i]) / 2, GetB(uGpal[i]) / 2);
+	}
+	Set_PicImagePalletTmp(&uGpal[0]);
+
 }
 /*===========================================================================================*/
 /* 関数名	：	*/
@@ -969,6 +1008,10 @@ void G_Palette_INIT(void)
 {
 	uint32_t	nPalette;
 
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return;	/* 65536色はパレット変更不可にする */
+
 	/* グラフィックパレットの初期化 */
 	for(nPalette=0; nPalette < 0xFF; nPalette++)
 	{
@@ -986,11 +1029,13 @@ void G_Palette_INIT(void)
 void G_PaletteSetZero(void)
 {
 	int16_t i=0;
-#if 0
-	int16_t j=0;
-	int16_t k=0;
-	int16_t pal;
-#endif
+	
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return;	/* 65536色はパレット変更不可にする */
+
+	i =  G_COL_OFST;	/* カラーオフセット */
+	
 	/* 透過色 */
 	GPALET( i++, SetRGB( 0,  0,  0));	/* 0:Black */
 	/* １～１５を共通カラーとする */
@@ -1107,8 +1152,12 @@ void G_PaletteSetZero(void)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-void G_PaletteSet(int16_t nPalNum, int16_t nCol)
+void G_PaletteSet(int16_t nPalNum, int32_t nCol)
 {
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return;	/* 65536色はパレット変更不可にする */
+
 	GPALET( nPalNum, nCol);
 }
 
@@ -1774,7 +1823,7 @@ int32_t G_CLR(void)
 	
 	_iocs_window( X_MIN_DRAW, Y_MIN_DRAW, X_MAX_DRAW-1, Y_MAX_DRAW-1);
 
-	_iocs_g_clr_on();			/* グラフィックのクリア */
+	_iocs_g_clr_on();			/* グラフィックのクリア(スプライトまでOFFにするから要注意) */
 
 	ret = _iocs_wipe();
 	
@@ -2266,6 +2315,10 @@ int16_t G_Subtractive_Color(uint16_t *pSrcBuf, uint16_t *pDstBuf, uint16_t uWidt
 	uint8_t	ubGen8_R[8];
 	uint8_t	ubGen8_G[8];
 	uint8_t	ubGen8_B[8];
+
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return ret;	/* 65536色はパレット変更不可にする */
 
 	pBuf = pSrcBuf;
 	uAPICG_work_Size = Mdiv2(PIC_WORK_BUF_SIZE);
@@ -3092,6 +3145,10 @@ int16_t G_MedianCut(uint16_t *pDstImg, uint16_t *pSrcImg, uint16_t uSrcWidth, ui
 	YUV			*pYUV;
 	AVGYUV		*pAvgYUV;
 	
+	int32_t nCrtMod;
+	nCrtMod = _iocs_crtmod(-1);
+	if( (nCrtMod >= 12) && (nCrtMod <= 15) )return -3;	/* 65536色はパレット変更不可にする */
+
 	/* 減色する色数が512以上2以下ならFALSEを返して終了する。*/
 	if( (cEntries > 512) || (cEntries < 2) )return -1;	/* cEntriesは減色する色数 */
 
@@ -3683,4 +3740,337 @@ int16_t G_Pal_Get(uint8_t ubImgNum)
 	
     return ret;
 }
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t G_SP_to_GR_Load(int8_t* pSP, uint32_t nSP_Size, int16_t* pPAL, uint32_t nPAL_Size, int16_t posX, int16_t posY, uint16_t uArea)
+{
+	int16_t	ret = 0;
+
+	uint32_t	DstGR_H;
+	uint16_t	*pDstGR;
+	int8_t		*pSrc;
+	int16_t		x, y;
+	uint32_t	uWidth, uHeight;
+	uint16_t	uSize8x = 0;
+
+	/* アドレス算出 */
+	if(uArea == 0)
+	{
+		DstGR_H		= 0xC00000;	/* Screen0 */
+	}
+	else{
+		DstGR_H		= 0xC80000;	/* Screen1 */
+	}
+
+	uHeight = (nSP_Size / 128);
+	if(uHeight < 16)
+	{
+		uWidth = uHeight * 16;
+		uSize8x = uWidth;
+	}
+	else
+	{
+		uWidth = 256;
+		uSize8x = 256;
+	}
+#ifdef DEBUG
+//	printf("nSP_Size %d uWidth %d uHeight %d uSize8x %d\n", nSP_Size, uWidth, uHeight, uSize8x );
+#endif
+	
+	for(y = 0; y < 16; y++)
+	{
+//		printf("0x%X,", (uint32_t)pPAL[y]);
+		G_PaletteSet(y, (uint16_t)pPAL[y]);
+	}
+//	printf("\n");
+
+	for(y = 0; y < uHeight; y++)
+	{
+		if( ((posY + y) >= Y_MIN_DRAW) && ((posY + y) < Y_MAX_DRAW) )
+		{
+			/* アドレス算出 */
+			pDstGR = (uint16_t *)( DstGR_H + Mmul2(Mmul512(posY + y) + posX) );
+		}
+		else
+		{
+			continue;
+		}
+
+		pSrc = pSP + ((y % 16) * 4) + ((y / 16) * 2048);
+
+		for(x = 0; x < uSize8x; x+=8)
+		{
+		
+//			printf("(%d, %d(%x))=0x%p\n", x, y, *pSrc, pDstGR);
+
+			if( ((posX + x) >= X_MIN_DRAW) && ((posX + x) < X_MAX_DRAW) )
+			{
+//				*pDstGR = (*pSrc >> 4) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc >> 4) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+//				*pDstGR = (*pSrc) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+
+				pSrc++;
+
+//				*pDstGR = (*pSrc >> 4) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc >> 4) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+//				*pDstGR = (*pSrc) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+
+				pSrc++;
+				
+//				*pDstGR = (*pSrc >> 4) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc >> 4) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+//				*pDstGR = (*pSrc) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+
+				pSrc++;
+				
+//				*pDstGR = (*pSrc >> 4) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc >> 4) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+//				*pDstGR = (*pSrc) & 0xF;	/* 256色の場合 */
+				*pDstGR = pPAL[(*pSrc) & 0xF];	/* 65536色の場合 */
+				pDstGR++;
+
+				pSrc++;
+
+				pSrc+=60;
+			}
+			else
+			{
+				pDstGR+=8;
+				pSrc+=4;
+			}
+		}
+//		printf("\n");
+	}
+	
+	return	ret;
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t G_STG68K_to_GR_Load(int8_t* pPTN, uint32_t nPTN_Size, int16_t* pCOL, uint32_t nCOL_Size, int8_t* pPAL, uint32_t nPAL_Size, int16_t posX, int16_t posY, uint16_t uArea, int8_t bMode )
+{
+	int16_t	ret = 0;
+
+	uint32_t	DstGR_H;
+	uint16_t	*pDstGR;
+	int8_t		*pSrc;
+	int16_t 	*pSrc16;
+	int16_t		x, y;
+	uint32_t	uWidth, uHeight;
+	uint16_t	uSize8x = 0;
+	uint16_t	nCol, nCol16b;
+	uint16_t	nPalBuf[32][16];
+
+	/* アドレス算出 */
+	if(uArea == 0)
+	{
+		DstGR_H		= 0xC00000;	/* Screen0 */
+	}
+	else{
+		DstGR_H		= 0xC80000;	/* Screen1 */
+	}
+
+//	uHeight = Mmin((nPTN_Size / 128), 32);
+	if(bMode == 3)	/* 背景 */
+	{
+		uHeight = 256;
+	}
+	else
+	{
+		uHeight = 192;
+		for(y = uHeight; y < 256; y++)
+		{
+			/* アドレス算出 */
+			pDstGR = (uint16_t *)( DstGR_H + Mmul2(Mmul512(posY + y) + posX) );
+			
+			for(x = 0; x < uSize8x; x++)
+			{
+				*pDstGR = 0;
+				pDstGR++;
+			}
+		}
+	}
+
+	if(uHeight < 16)
+	{
+		uWidth = uHeight * 16;
+		uSize8x = uWidth;
+	}
+	else
+	{
+uWidth = 256;
+//		uWidth = Mmin(256, 128);
+		uSize8x = uWidth;
+	}
+#ifdef DEBUG
+//	printf("nPTN_Size %d uWidth %d uHeight %d uSize8x %d\n", nPTN_Size, uWidth, uHeight, uSize8x );
+#endif
+	
+	for(y = 0; y < 32; y++)	/* 0番はスプライト用 */
+	{
+		pSrc16 = (int16_t *)((uint32_t)pCOL + (0x20 * y));
+
+		for(x = 0; x < 16; x++)
+		{
+			// ソースの0bitから15bitまで順番にどこのビットに移動したいか（0 → , 1 → , ..., 15 → ）
+			uint8_t reverse_order[16] = {
+				 7,					/* I */
+				 8,  9, 10, 11, 12,	/* B */
+				13, 14,	15,  0,  1,	/* R */
+				 2,  3,  4,  5,  6	/* G */
+			};
+			
+			nPalBuf[y][x] = reorder_bits(*pSrc16, reverse_order);
+			G_PaletteSet((y * 16)  + x, nPalBuf[y][x] );
+
+			pSrc16++;
+		}
+	}
+//	printf("\n");
+	for(y = 256; y < 512; y++)
+	{
+		/* アドレス算出 */
+		pDstGR = (uint16_t *)( DstGR_H + Mmul2(Mmul512(posY + y) + posX) );
+		
+		for(x = 0; x < uSize8x; x++)
+		{
+			*pDstGR = nPalBuf[(y - 256) / 8][x / 16];;
+			pDstGR++;
+		}
+	}
+
+	for(y = 0; y < uHeight; y++)
+	{
+		if( ((posY + y) >= Y_MIN_DRAW) && ((posY + y) < Y_MAX_DRAW) )
+		{
+			/* アドレス算出 */
+			pDstGR = (uint16_t *)( DstGR_H + Mmul2(Mmul512(posY + y) + posX) );
+		}
+		else
+		{
+			continue;
+		}
+
+		pSrc = pPTN + ((y % 16) * 0x08) + ((y / 16) * 0x800);
+		
+		for(x = 0; x < uSize8x; x+=16)
+		{
+			nCol16b = Mmax( 0, pPAL[ (0x10 * (y / 16)) + (x / 16) ] );
+			nCol = 16 * nCol16b;
+		
+			if( ((posX + x) >= X_MIN_DRAW) && ((posX + x) < X_MAX_DRAW) )
+			{
+				/* 0:1-2 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				/* 1:3-4 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+				
+				/* 2:5-6 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+				
+				/* 3:7-8 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				/* 4:9-10 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				/* 5:11-12 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				/* 6:13-14 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				/* 7:15-16 */
+//				*pDstGR = ((*pSrc) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc) & 0xF)];
+				pDstGR++;
+//				*pDstGR = ((*pSrc >> 4) & 0xF) + nCol;	/* 256色の場合 */
+				*pDstGR = nPalBuf[nCol16b][((*pSrc >> 4) & 0xF)];
+				pDstGR++;
+
+				pSrc++;
+
+				pSrc+=120;
+			}
+			else
+			{
+				pDstGR+=16;
+				pSrc+=8;
+			}
+		}
+//		printf("\n");
+	}
+	
+	return	ret;
+}
+
 #endif	/* IF_GRAPHIC_C */

@@ -132,6 +132,7 @@ void T_Clear(void)
 	stTxFill.vram_page = 3;
 	_iocs_txfill(&stTxFill);
 #endif
+	_iocs_b_locate(0, 0);		/*  原点 */
 
 	_iocs_b_curoff();			/* カーソルを消します */
 }
@@ -154,10 +155,15 @@ void T_PALET(void)
 	_iocs_tpalet2( 5, SetRGB(30,  8,  0));	/* Orenge */
 	_iocs_tpalet2( 6, SetRGB(30, 30,  0));	/* Yellow */
 	_iocs_tpalet2( 7, SetRGB( 0, 31,  0));	/* Green */
-//	_iocs_tpalet2( 8, SetRGB( 8,  8,  8));	/* Glay */
+	_iocs_tpalet2( 8, SetRGB( 0,  0, 31));	/* Blue */
 	/* 8～15グラフィックをテキスト化した画像で使用 */
-	_iocs_tpalet2( 8, SetRGB( 4,  4,  4));	/* Glay */
-	_iocs_tpalet2(15, SetRGB(31, 31, 31));	/* White */
+	_iocs_tpalet2( 9, SetRGB(15,  0,  0));	/* Red */
+	_iocs_tpalet2(10, SetRGB(15, 15, 15));	/* White */
+	_iocs_tpalet2(11, SetRGB(15, 13, 8));	/* Red2 */
+	_iocs_tpalet2(12, SetRGB(15,  4,  0));	/* Orenge */
+	_iocs_tpalet2(13, SetRGB(15, 15,  0));	/* Yellow */
+	_iocs_tpalet2(14, SetRGB( 0, 15,  0));	/* Green */
+	_iocs_tpalet2(15, SetRGB( 0,  0, 15));	/* Blue */
 }
 
 /*===========================================================================================*/
@@ -612,13 +618,13 @@ void T_FillCircle(int16_t x0, int16_t y0, int16_t radius, uint8_t color)
     {
         for (i = x0 - x; i <= x0 + x; i++)
         {
-            T_Line(i, y0 + y, 1, 1, 0x5555, color);
-            T_Line(i, y0 - y, 1, 1, 0x5555, color);
+            T_Line(i, y0 + y, 1, 1, 0xFFFF, color);
+            T_Line(i, y0 - y, 1, 1, 0xFFFF, color);
         }
         for (i = x0 - y; i <= x0 + y; i++)
         {
-            T_Line(i, y0 + x, 1, 1, 0xAAAA, color);
-            T_Line(i, y0 - x, 1, 1, 0xAAAA, color);
+            T_Line(i, y0 + x, 1, 1, 0xFFFF, color);
+            T_Line(i, y0 - x, 1, 1, 0xFFFF, color);
         }
 
         y++;

@@ -11,6 +11,48 @@
 #define	SOUND_MAX	(32)
 #define	ADPCM_MAX	(32)
 
+enum{
+    SE_OK,
+    SE_NG,
+    SE_CANSEL,
+    SE_SELECT,
+    SE_GAME_START,
+    SE_GAME_END,
+    SE_GAME_CLEAR,
+    SE_GAME_OVER,
+    SE_MISS,
+    SE_NOMOREMOVE,
+    SE_EXCELLENT,
+    SE_EXCHANGE,
+    SE_COMBO_1,
+    SE_COMBO_2,
+    SE_COMBO_3,
+    SE_COMBO_4,
+    SE_COMBO_5,
+    SE_COMBO_6,
+    SE_COMBO_7,
+    SE_COMBO_8,
+    SE_MAX
+};
+
+enum{
+    BGM_INIT,
+    BGM_STOP,
+    BGM_LOAD,
+    BGM_TITLE,
+    BGM_DEMO,
+    BGM_HISCORE,
+    BGM_SCORE,
+    BGM_GAME_CLEAR,
+    BGM_GAME_OVER,
+    BGM_STAGE_1,
+    BGM_STAGE_2,
+    BGM_STAGE_3,
+    BGM_STAGE_4,
+    BGM_STAGE_5,
+    BGM_MAX
+};
+
 /* ç\ë¢ëÃíËã` */
 
 /* externêÈåæ */

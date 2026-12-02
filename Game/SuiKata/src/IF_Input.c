@@ -183,6 +183,7 @@ uint16_t get_keyboard( uint16_t *key, uint8_t bPlayer, uint8_t mode )
 	static int16_t repeat_flag_b = KEY_TRUE;
 	
 	uKeyBoard[0]	= BITSNS( 0 );
+	uKeyBoard[1]	= BITSNS( 1 );
 	uKeyBoard[2]	= BITSNS( 2 );
 	uKeyBoard[3]	= BITSNS( 3 );
 	uKeyBoard[4]	= BITSNS( 4 );
@@ -197,22 +198,31 @@ uint16_t get_keyboard( uint16_t *key, uint8_t bPlayer, uint8_t mode )
 	uKeyBoard[13]	= BITSNS(13 );
 	uKeyBoard[14]	= BITSNS(14 );
 	uKeyBoard[15]	= BITSNS(15 );
-	
+	/* 共通 */
 	if( (uKeyBoard[2]  & Bit_1 ) != 0 ) *key |= KEY_b_Q;	/* Ｑ */
 	if( (uKeyBoard[0]  & Bit_1 ) != 0 ) *key |= KEY_b_ESC;	/* ＥＳＣ */
+#if 0
 	if( (uKeyBoard[6]  & Bit_0 ) != 0 ) *key |= KEY_b_M;	/* Ｍ */
-	if( (uKeyBoard[6]  & Bit_5 ) != 0 ) *key |= KEY_b_SP;	/* スペースキー */
+	if( (uKeyBoard[4]  & Bit_2 ) != 0 ) *key |= KEY_b_G;	/* Ｇ */
 	if( (uKeyBoard[7]  & Bit_0 ) != 0 ) *key |= KEY_b_RLUP;	/* ロールアップ */
 	if( (uKeyBoard[7]  & Bit_1 ) != 0 ) *key |= KEY_b_RLDN;	/* ロールダウン */
+#endif
 	if( (uKeyBoard[10] & Bit_4 ) != 0 ) *key |= KEY_b_HELP;	/* HELP */
 	if( (uKeyBoard[2]  & Bit_0 ) != 0 ) *key |= KEY_b_TAB;	/* TAB */
-	if( (uKeyBoard[4]  & Bit_2 ) != 0 ) *key |= KEY_b_G;	/* Ｇ */
+	if( (uKeyBoard[6]  & Bit_5 ) != 0 ) *key |= KEY_b_SP;	/* スペースキー */
 	if( (uKeyBoard[13] & Bit_0 ) != 0 ) *key |= KEY_b_F6;	/* F6 */
 
-	if( ( uKeyBoard[7] & Bit_4 ) || ( uKeyBoard[8] & Bit_4 ) || ( uKeyBoard[2] & Bit_2 ) ) *key |= KEY_UPPER;	/* 上 ↑ 8 w */
-	if( ( uKeyBoard[7] & Bit_6 ) || ( uKeyBoard[9] & Bit_4 ) || ( uKeyBoard[3] & Bit_7 ) ) *key |= KEY_LOWER;	/* 下 ↓ 2 s */
-	if( ( uKeyBoard[7] & Bit_3 ) || ( uKeyBoard[8] & Bit_7 ) || ( uKeyBoard[3] & Bit_6 ) ) *key |= KEY_LEFT;	/* 左 ← 4 a */
-	if( ( uKeyBoard[7] & Bit_5 ) || ( uKeyBoard[9] & Bit_1 ) || ( uKeyBoard[4] & Bit_0 ) ) *key |= KEY_RIGHT;	/* 右 → 6 d */
+	/* P1-P2 */
+	if( ( uKeyBoard[7] & Bit_4 ) || ( uKeyBoard[8] & Bit_4 ) ) *key |= KEY_UPPER;	/* 上 ↑ 8 */
+	if( ( uKeyBoard[7] & Bit_6 ) || ( uKeyBoard[9] & Bit_4 ) ) *key |= KEY_LOWER;	/* 下 ↓ 2 */
+	if( ( uKeyBoard[7] & Bit_3 ) || ( uKeyBoard[8] & Bit_7 ) ) *key |= KEY_LEFT;	/* 左 ← 4 */
+	if( ( uKeyBoard[7] & Bit_5 ) || ( uKeyBoard[9] & Bit_1 ) ) *key |= KEY_RIGHT;	/* 右 → 6 */
+#if 1
+	if( ( uKeyBoard[2] & Bit_2 ) ) *key |= KEY_UPPER_W;	/* w */
+	if( ( uKeyBoard[3] & Bit_7 ) ) *key |= KEY_LOWER_S;	/* s */
+	if( ( uKeyBoard[3] & Bit_6 ) ) *key |= KEY_LEFT_A;	/* a */
+	if( ( uKeyBoard[4] & Bit_0 ) ) *key |= KEY_RIGHT_D;	/* d */
+#endif
 	
 	if( ( uKeyBoard[10]  & Bit_5 ) || ( uKeyBoard[5]   & Bit_2 ) || (uKeyBoard[3]  & Bit_5 ))	/* Ａボタン or XF1 or z or CR */
 	{
@@ -239,6 +249,7 @@ uint16_t get_keyboard( uint16_t *key, uint8_t bPlayer, uint8_t mode )
 	{
 		repeat_flag_b = KEY_TRUE;
 	}
+
 	return ret;
 }
 /*===========================================================================================*/
@@ -782,6 +793,18 @@ int16_t	KeyHitESC(void)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
+uint32_t	SetInput(int32_t input)
+{
+	return g_Input |= input;
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
 uint32_t	GetInput(void)
 {
 	return g_Input;
@@ -811,5 +834,16 @@ uint16_t	GetInput_P2(void)
 	return g_Input_P[1];
 }
 
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int8_t GetJoyAnalogMode(void)
+{
+	return g_bAnalogStickMode;
+}
 #endif	/* IF_INPUT_C */
 

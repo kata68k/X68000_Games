@@ -4,7 +4,7 @@
 #include <usr_define.h>
 
 #define	COMBO_TIMEOUT	(1000)
-
+#define	COMBO_IS_TIMEOUT	(1)
 #define SCORE_BOARD_X	(16u)
 #define NAME_INP_X		(28u)
 #define NAME_INP_Y		(40u)
@@ -30,6 +30,8 @@ typedef struct{
 /* externêÈåæ */
 extern	int16_t S_Get_ScoreInfo(ST_SCORE *);
 extern	int16_t S_Set_ScoreInfo(ST_SCORE);
+extern	int16_t S_Set_ScoreMode(int8_t);
+extern	int16_t S_Get_ScoreMode(void);
 extern	int16_t S_Add_Score(uint64_t);
 extern	int16_t S_Add_Score_Point(uint64_t);
 extern	int16_t S_Set_Combo(int16_t);
@@ -44,6 +46,6 @@ extern	int16_t S_Score_Board(void);
 extern	int16_t S_Score_NameInput(int16_t, int8_t, int8_t);
 extern	int16_t S_Score_Save(void);
 extern	int16_t S_Score_Load(void);
-extern	int16_t S_Score_Name_Main(int16_t, int16_t);
+extern	int16_t S_Score_Name_Main(int16_t);
 
 #endif	/* APL_SCORE_H */

@@ -13,6 +13,7 @@
 #include "IF_Graphic.h"
 #include "IF_Input.h"
 #include "IF_Math.h"
+#include "IF_Mouse.h"
 #include "IF_Music.h"
 #include "IF_PCG.h"
 #include "IF_Text.h"
@@ -38,13 +39,18 @@ static	int8_t	g_bUpdateScore[3];
 static	uint32_t g_uScoreRanking[10] = {0};
 static	int8_t  g_bNameRanking[10][5] = {0};
 static	uint16_t g_ComboCount_Old;
+static	int8_t  s_bScoreMode = TRUE;
+
+#if COMBO_IS_TIMEOUT
 static	uint32_t g_ComboTime = PASSTIME_INIT;
+#endif
 
 /* 構造体定義 */
 
 /* 関数のプロトタイプ宣言 */
 int16_t S_Get_ScoreInfo(ST_SCORE *);
 int16_t S_Set_ScoreInfo(ST_SCORE);
+int16_t S_Set_ScoreMode(int8_t);
 int16_t S_Add_Score(uint64_t);
 int16_t S_Add_Score_Point(uint64_t);
 int16_t S_Set_Combo(int16_t);
@@ -58,7 +64,7 @@ int16_t S_Main_Score(void);
 int16_t S_Score_Board(void);
 static int16_t S_Update_Score_Board(void);
 int16_t S_Score_NameInput(int16_t, int8_t, int8_t);
-int16_t S_Score_Name_Main(int16_t, int16_t);
+int16_t S_Score_Name_Main(int16_t);
 
 /* 関数 */
 /*===========================================================================================*/
@@ -100,10 +106,37 @@ int16_t S_Set_ScoreInfo(ST_SCORE stScore)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
+int16_t S_Set_ScoreMode(int8_t bFlag)
+{
+	s_bScoreMode = bFlag;
+
+	return (int16_t)s_bScoreMode;
+}
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t S_Get_ScoreMode(void)
+{
+	return (int16_t)s_bScoreMode;
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
 int16_t S_Add_Score(uint64_t ulNum)
 {
 	int16_t	ret = 0;
 	uint64_t	val64;
+
+	if(s_bScoreMode == FALSE)return ret;
 
 	val64 = g_stScore.ulScore;
 
@@ -143,6 +176,8 @@ int16_t S_Add_Score_Point(uint64_t ulNum)
 	int16_t	ret = 0;
 	uint64_t	val64;
 
+	if(s_bScoreMode == FALSE)return ret;
+
 	val64 = g_stScore.ulScore;
 	
 	g_stScore.ulScoreAdd = ulNum;
@@ -181,7 +216,9 @@ int16_t S_Set_Combo(int16_t uNum)
 
 	if(uNum != 0)
 	{
+#if COMBO_IS_TIMEOUT
 		GetNowTime(&g_ComboTime);	/* コンボタイムアウトカウンタリセットで延長 */
+#endif
 	}
 	
 	g_ComboCount_Old = g_stScore.uCombo;	/* 前回値 */
@@ -255,6 +292,8 @@ int16_t S_All_Init_Score(void)
 			g_uScoreRanking[i] = g_stScore.ulScoreMax - (i * 5000);
 			sprintf(g_bNameRanking[i], "%c%c%c", 'A'+i, 'A'+i, 'A'+i); 
 		}
+
+		S_Score_Save();	/* セーブ */
 	}
 	else
 	{
@@ -275,7 +314,7 @@ int16_t S_Init_Score(void)
 {
 	int16_t	ret = 0;
 
-	int8_t	sBuf[32];
+	int8_t	sBuf[128];
 
 	/* リセット */
 	g_stScore.ulScore		= 0;
@@ -303,12 +342,15 @@ int16_t S_Init_Score(void)
 #endif
 	BG_put_String(128, 0, BG_PAL, sBuf, strlen(sBuf));
 
+#if 1
 	memset(sBuf, 0, sizeof(sBuf));
 	strcpy(sBuf, "NEXT");
 #ifdef SC_GR	
 	Draw_Message_To_Graphic(sBuf, 0, 0, G_L_BLUE, G_BLUE);	/* スコア表示 */
 #endif
 	BG_put_String(192, 16, BG_PAL, sBuf, strlen(sBuf));
+#endif
+
 	return ret;
 }
 
@@ -322,7 +364,7 @@ int16_t S_Init_Score(void)
 int16_t S_GetPos(int16_t x, int16_t y)
 {
 	int16_t	ret = 0;
-	int8_t	sBuf[32];
+	int8_t	sBuf[128];
 
 	g_stScorePos.x_old = g_stScorePos.x;
 	g_stScorePos.y_old = g_stScorePos.y;
@@ -331,8 +373,8 @@ int16_t S_GetPos(int16_t x, int16_t y)
 #ifdef SC_GR	
 	G_CLR_AREA(g_stScorePos.x_old, 64, g_stScorePos.y_old, 12, 0);	/* ページ 0 */
 #endif
-	memset(sBuf, 0x20, sizeof(sBuf));
-	sBuf[31] = 0x00;
+	memset(sBuf, ' ', sizeof(sBuf));	/* クリア */
+	sBuf[127] = NULL;
 	BG_put_String(g_stScorePos.x_old, g_stScorePos.y_old, BG_PAL, sBuf, strlen(sBuf));
 
 	if(x > 200)x = 200;
@@ -401,21 +443,22 @@ int16_t S_Main_Score(void)
 	int16_t	ret = 0;
 
 //	printf("S_Main_Score st(%d)\n", g_index);
-
+#if COMBO_IS_TIMEOUT
 	if(	GetPassTime(COMBO_TIMEOUT, &g_ComboTime) != 0u)	/* 1000ms経過 */
 	{
 		S_Set_Combo(0);	/* コンボカウンタ リセット */
 	}
-
+#endif
 	if(g_bUpdateScore[0] == TRUE)
 	{
-		int8_t	sBuf[32];
+		int8_t	sBuf[128];
 
 		g_bUpdateScore[0] = FALSE;
 
 		if(g_bUpdateScore[1] == TRUE)
 		{
 			g_bUpdateScore[1] = FALSE;
+
 
 			/* 獲得したスコア */
 			memset(sBuf, 0, sizeof(sBuf));
@@ -455,6 +498,7 @@ int16_t S_Main_Score(void)
 		BG_put_String(56, 0, BG_PAL, sBuf, strlen(sBuf));
 //		BG_put_Number10(48, 0, 2, g_stScore.ulScore);
 
+		/* ハイスコア */
 		memset(sBuf, 0, sizeof(sBuf));
 		sprintf(sBuf, "%8d", g_stScore.ulScoreMax);
 #ifdef SC_GR
@@ -495,7 +539,6 @@ int16_t S_Score_Board(void)
 	strcpy(sBuf, "No.  Score  Name");
 	PutGraphic_To_Symbol24(sBuf, x + 1, y + 1, F_MOJI_BAK);
 	PutGraphic_To_Symbol24(sBuf, x,     y, F_MOJI);
-
 
 	x = NAME_INP_X;
 
@@ -625,6 +668,7 @@ int16_t S_Score_Save(void)
 
 	crc = APL_calculateCRC((uint8_t *)&g_uScoreRanking[0], dataLength);
 	
+	memset(sBuf, 0, sizeof(sBuf));
 	memcpy(&sBuf[0], g_uScoreRanking, 40);
 	memcpy(&sBuf[40], g_bNameRanking, 50);
 	memcpy(&sBuf[90], &crc, 4);
@@ -652,8 +696,13 @@ int16_t S_Score_Load(void)
 
 	dataLength = sizeof(sBuf) / sizeof(sBuf[0]);
 
-	File_Load("data/score.dat", sBuf, sizeof(int8_t), dataLength);
+	if(File_Load("data/score.dat", sBuf, sizeof(int8_t), dataLength) < 0)
+	{
+		S_Score_Save();
+		return ret;
+	}
 
+	memset(sBuf, 0, sizeof(sBuf));
 	memcpy(g_uScoreRanking, &sBuf[0], 40);
 	memcpy(g_bNameRanking, &sBuf[40], 50);
 	memcpy(&crc, &sBuf[90], 4);
@@ -677,7 +726,7 @@ int16_t S_Score_Load(void)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-int16_t S_Score_Name_Main(int16_t nInput, int16_t rank)
+int16_t S_Score_Name_Main(int16_t rank)
 {
 	int16_t	ret = 0;
 	static int16_t nCol = 0;
@@ -687,14 +736,38 @@ int16_t S_Score_Name_Main(int16_t nInput, int16_t rank)
 	static int8_t bFlagInputAB = FALSE;
 	int16_t nColSin, nColCos;
 	
+    int8_t ms_x;
+    int8_t ms_y;
+    int8_t ms_left;
+    int8_t ms_right;
+    int32_t ms_pos_x;
+    int32_t ms_pos_y;
+
+    /* マウス操作 */
+    Mouse_GetDataPos(&ms_x, &ms_y, &ms_left, &ms_right);
+
+    Mouse_GetPos(&ms_pos_x, &ms_pos_y);
+
+    if(ms_left != 0)
+    {
+        SetInput(KEY_b_Z);
+    }
+    if(ms_right != 0)
+    {
+        SetInput(KEY_b_X);
+    }
+
+
 	nColSin = Mdiv256(31 * APL_Sin(nCol++));
 	nColCos = Mdiv256(31 * APL_Cos(nCol++));
 	G_PaletteSet(G_RED, SetRGB(nColCos, nColSin, nColCos));	/* パレットアニメ */
 	
-	if( ( nInput & KEY_UPPER ) != 0) { /* 上 */
+    if(	((GetInput_P1() & JOY_UP ) != 0u )	||	/* UP */
+        ((GetInput() & KEY_UPPER) != 0 )	)	/* 上 */
+	{
 		if(bFlagInput == FALSE)
 		{
-			ADPCM_Play(0);	/* SELECT音 */
+			ADPCM_Play(SE_SELECT);	/* SELECT音 */
 			bFlagInput = TRUE;
 			bMoji++;
 			if(bMoji > 26 + 6)
@@ -703,10 +776,12 @@ int16_t S_Score_Name_Main(int16_t nInput, int16_t rank)
 			}
 		}
 	}
-	else if( ( nInput & KEY_LOWER ) != 0 ) { /* 下 */
+	else if(((GetInput_P1() & JOY_DOWN ) != 0u )	||	/* UP */
+       		((GetInput() & KEY_LOWER) != 0 )	)		/* 下 */
+	{
 		if(bFlagInput == FALSE)
 		{
-			ADPCM_Play(0);	/* SELECT音 */
+			ADPCM_Play(SE_SELECT);	/* SELECT音 */
 			bFlagInput = TRUE;
 			bMoji--;
 			if(bMoji < 0)
@@ -718,22 +793,30 @@ int16_t S_Score_Name_Main(int16_t nInput, int16_t rank)
 	else /* なし */
 	{
 		bFlagInput = FALSE;
+
+		if((ms_x != 0) || (ms_y != 0))
+        {
+			bMoji = Mmax(0, Mmin(26 + 6, ms_pos_y / 8));
+        }
 	}
 
-	if(nInput == KEY_b_Z)		/* Aボタン(z Key) */
+    if(	((GetInput_P1() & JOY_A ) != 0u)	||	/* A */
+        ((GetInput() & KEY_b_Z  ) != 0u)	||	/* A(z) */
+        ((GetInput() & KEY_b_SP ) != 0u)	)	/* スペースキー */
 	{
 		if(bFlagInputAB == FALSE)
 		{
-			ADPCM_Play(4);	/* 決定音 */
+			ADPCM_Play(SE_OK);	/* 決定音 */
 			bFlagInputAB = TRUE;
 			bInput_c++;
 		}
 	}
-	else if(nInput == KEY_b_X)	/* Bボタン(x Key) */
+	else if(((GetInput_P1() & JOY_B ) != 0u)	||	/* B */
+        	((GetInput() & KEY_b_X  ) != 0u)	)	/* B(z) */
 	{
 		if(bFlagInputAB == FALSE)
 		{
-			ADPCM_Play(3);	/* キャンセル音 */
+			ADPCM_Play(SE_CANSEL);	/* キャンセル音 */
 			bFlagInputAB = TRUE;
 			bInput_c--;
 		}

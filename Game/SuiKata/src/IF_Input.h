@@ -33,6 +33,10 @@
 #define KEY_b_G			(0x4000)
 #define KEY_b_F6		(0x8000)
 #define KEY_b_CR		(0x0020)
+#define KEY_LEFT_A		(0x0100)
+#define KEY_RIGHT_D		(0x0200)
+#define KEY_UPPER_W		(0x0400)
+#define KEY_LOWER_S		(0x0800)
 
 #define KEY_TRUE	1
 #define KEY_FALSE	0
@@ -83,8 +87,10 @@ extern int16_t	SetJoyDevMode(int32_t , int32_t , int32_t);
 extern uint16_t	DirectInputKeyNum(uint16_t *, uint16_t );
 extern uint8_t	ChatCancelSW(uint8_t , uint8_t *);
 extern int16_t	KeyHitESC(void);
+extern uint32_t	SetInput(int32_t);
 extern uint32_t	GetInput(void);
 extern uint16_t	GetInput_P1(void);
 extern uint16_t	GetInput_P2(void);
+extern int8_t	GetJoyAnalogMode(void);
 
 #endif	/* IF_INPUT_H */

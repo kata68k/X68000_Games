@@ -57,5 +57,6 @@ extern int16_t CRTC_G3_Scroll_4(int16_t, int16_t);
 extern int16_t CRTC_G0_Scroll_8(int16_t, int16_t);
 extern int16_t CRTC_G1_Scroll_8(int16_t, int16_t);
 extern int16_t CRTC_G0_Scroll_16(int16_t, int16_t);
+extern int16_t CRTC_Image_Get(void);
 
 #endif	/* BIOS_CRTC_H */

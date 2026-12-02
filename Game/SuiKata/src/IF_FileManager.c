@@ -36,11 +36,12 @@ int16_t File_Save(int8_t *, void *, size_t, size_t);
 int16_t File_Load_CSV(int8_t *, uint16_t *, uint16_t *, uint16_t *);
 int16_t PCG_SP_dataload(int8_t *);
 int16_t PCG_PAL_dataload(int8_t *);
+int16_t PCG_MAP_dataload(int8_t *);
 int16_t Load_Music_List(	int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
 int16_t Load_SE_List(	int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
 int16_t Load_List(	int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
 int16_t Load_CG_List(	int8_t *, int8_t *, CG_LIST *, uint32_t *);
-int16_t Load_MACS_List(	int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
+int16_t Load_MACS_List(	int8_t *, int8_t *, MOV_LIST *, uint32_t *);
 int16_t Load_DATA_List(	int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
 int16_t Load_SP_List(int8_t *, int8_t *, int8_t (*)[256], uint32_t *);
 int16_t GetFileLength(int8_t *, int32_t *);
@@ -202,17 +203,16 @@ int16_t Init_FileList_Load(void)
 			}
 			while(1);
 
-		}
-
-		for(i = 0; i < 1000; i++)
-		{
-			if((i % 2) == 0)
+			for(i = 0; i < 1000; i++)
 			{
-				_iocs_b_putmes( 10 , 0,	ret + ofst_y, strlen(&g_data_list[ret][0]), &g_data_list[ret][0]);
-			}
-			else
-			{
-				_iocs_b_putmes(  2 , 0,	ret + ofst_y, strlen(&g_data_list[ret][0]), &g_data_list[ret][0]);
+				if((i % 2) == 0)
+				{
+					_iocs_b_putmes( 10 , 0,	ret + ofst_y, strlen(&g_data_list[ret][0]), &g_data_list[ret][0]);
+				}
+				else
+				{
+					_iocs_b_putmes(  2 , 0,	ret + ofst_y, strlen(&g_data_list[ret][0]), &g_data_list[ret][0]);
+				}
 			}
 		}
 
@@ -242,7 +242,7 @@ int16_t Init_FileList_Load(void)
 	Load_MACS_List(sListFilePath, "mov_list.txt", g_mov_list, &g_mov_list_max);	/* 動画(MACS)リストの読み込み */
 	for(i = 0; i < g_mov_list_max; i++)
 	{
-		printf("MACS File %2d = %s\n", i, g_mov_list[i]);
+		printf("MACS File %2d = %s\n", i, g_mov_list[i].bFileName);
 	}
 	printf("MACS File Max %d\n", g_mov_list_max);
  #endif
@@ -289,24 +289,23 @@ int16_t Init_FileList_Load(void)
 	}
 	printf("ADPCM File Max %d\n", p_list_max);
 	
-	/* スプライト(PCG) */
-	sprintf(sListFilePath, "%s\\%s\\", Get_DataList_Path(), "sp");
-	Load_SP_List(sListFilePath, "sp_list.txt", sp_list, &sp_list_max);
-	for(i = 0; i < sp_list_max; i++)
-	{
-		printf("PCG File %2d = %s\n", i, sp_list[i]);
-	}
-	printf("PCG File Max %d\n", sp_list_max);
-
 	/* スプライト(PAL) */
 	sprintf(sListFilePath, "%s\\%s\\", Get_DataList_Path(), "sp");
-	pal_list_max = 1;
-	Load_List(sListFilePath, "pal_list.txt", pal_list, &pal_list_max);
-	for(i = 0; i < pal_list_max; i++)	/* 0はテキスト兼用パレットなので1スタート */
+	Load_List(sListFilePath, "pal_list.txt", g_pal_list, &g_pal_list_max);
+	for(i = 0; i < g_pal_list_max; i++)	/* 0はテキスト兼用パレットなので1スタート */
 	{
-		printf("PAL File %2d = %s\n", i+1, pal_list[i+1]);
+		printf("PAL File %2d = %s\n", i, g_pal_list[i]);
 	}
-	printf("PAL File Max %d\n", pal_list_max);
+	printf("PAL File Max %d\n", g_pal_list_max);
+
+	/* スプライト(PCG) */
+	sprintf(sListFilePath, "%s\\%s\\", Get_DataList_Path(), "sp");
+	Load_SP_List(sListFilePath, "sp_list.txt", g_sp_list, &g_sp_list_max);
+	for(i = 0; i < g_sp_list_max; i++)
+	{
+		printf("PCG File %2d = %s\n", i, g_sp_list[i]);
+	}
+	printf("PCG File Max %d\n", g_sp_list_max);
 
 	return ret;
 }
@@ -427,7 +426,6 @@ int16_t File_Save_OverWrite(int8_t *fname, void *ptr, size_t size, size_t n)
 	}
 	else
 	{
-		/* ファイルが存在する場合は何もしない */
 		fp = fopen(fname, "wb");
 		fwrite(ptr, size, n, fp);
 	}
@@ -663,13 +661,15 @@ int16_t File_Load_Course_CSV(int8_t *fname, ST_ROADDATA *st_ptr, uint16_t *Col, 
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-static uint8_t		pcg_dat[PCG_MAX][SP_16_SIZE];		/* ＰＣＧデータファイル読み込みバッファ */
-
 int16_t PCG_SP_dataload(int8_t *fname)
 {
 	int16_t ret = 0;
+	uint8_t *pcg_dat;		/* ＰＣＧデータファイル読み込みバッファ */
 	
 	FILE *fp;
+
+	pcg_dat = (uint8_t *)MyMalloc(PCG_CODE_MAX * SP_16_SIZE);
+
 	/*-----------------[ ＰＣＧデータ読み込み ]-----------------*/
 
 	fp = fopen( fname , "rb" ) ;
@@ -683,11 +683,11 @@ int16_t PCG_SP_dataload(int8_t *fname)
 		size_t	pcg_size;
 		uint32_t pat;
 		pcg_size = filelength( fileno( fp ) );
-		pcg_size = Mmin(pcg_size, PCG_MAX * SP_16_SIZE);	/* BGの設定状態でサイズが異なる？？ */
+		pcg_size = Mmin(pcg_size, PCG_CODE_MAX * SP_16_SIZE);	/* BGの設定状態でサイズが異なる？？ */
 
 		pat = pcg_size / SP_16_SIZE;
 		
-		j = fread( &pcg_dat[0][0]
+		j = fread( pcg_dat
 			,  SP_16_SIZE				/* 1PCG = 128byte */
 			,  pat	/* PCG */
 			,  fp
@@ -696,9 +696,12 @@ int16_t PCG_SP_dataload(int8_t *fname)
 
 		for( i = 0; i < pat; i++ )
 		{
-			_iocs_sp_defcg( i, 1, &pcg_dat[i][0] );
+			_iocs_sp_defcg( i, 1, pcg_dat );
+			pcg_dat = pcg_dat + (i * SP_16_SIZE);
 		}
 	}
+	
+	MyMfree(pcg_dat);
 	
 	return ret;
 }
@@ -710,11 +713,11 @@ int16_t PCG_SP_dataload(int8_t *fname)
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-static uint16_t	pal_dat[ 128 ];	/* パレットデータファイル読み込みバッファ */
-
 int16_t PCG_PAL_dataload(int8_t *fname)
 {
 	int16_t ret = 0;
+	uint16_t	pal_dat[ 128 ];	/* パレットデータファイル読み込みバッファ */
+
 
 	FILE *fp;
 	uint32_t i;
@@ -738,7 +741,54 @@ int16_t PCG_PAL_dataload(int8_t *fname)
 		/* スプライトパレットに転送 */
 		for( i = 0 ; i < 256 ; i++ )
 		{
-			_iocs_spalet( (i&15) | (1<<0x1F) , Mdiv16(i)+1 , pal_dat[i] ) ;
+			_iocs_spalet( (0x80000000 | (i & 0x0F)), Mdiv16(i) + 1 , pal_dat[i] ) ;	/* テキスト共有エリアを除く */
+		}
+	}
+	
+	return ret;
+}
+
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+int16_t PCG_MAP_dataload(int8_t *fname)
+{
+	int16_t ret = 0;
+	uint16_t	map_dat[ 4096 ];	/* MAPデータファイル読み込みバッファ */
+
+	FILE *fp;
+	uint16_t x, y;
+	uint16_t dat;
+
+	/*--------[ スプライトパレットデータ読み込みと定義 ]--------*/
+
+	fp = fopen( fname , "rb" ) ;
+	if(fp == NULL)
+	{
+		ret = -1;
+	}
+	else
+	{
+		fseek( fp, 0x1Eu, SEEK_SET);
+		fread( map_dat
+			,  2		/* data */
+			,  4096		/* 64 x 64 */
+			,  fp
+			) ;
+		fclose( fp ) ;
+
+		for (y = 0; y < 64; y++)
+		{
+			for (x = 0; x < 64; x++)
+			{
+				dat = map_dat[y*64 + x];
+//				_iocs_bgtextst( 0, x, y, dat );		/* BGテキスト設定 */
+				_iocs_bgtextst( 1, x, y, dat );		/* BGテキスト設定 */
+			}
 		}
 	}
 	
@@ -1059,19 +1109,32 @@ int16_t Load_List(int8_t *fpath, int8_t *fname, int8_t (*list)[256], uint32_t *l
 			{
 
 			}
-			else if(size <= 3)
+			else if(size <= 3)	/* 異常に短い */
 			{
 
 			}
 			else
 			{
 				memset(z_name, 0, sizeof(z_name));
-				sscanf(p,"%d = %s", &num, z_name);
-				if(i == num)
+				ret = sscanf(p,"%d = %s", &num, z_name);
+				if(ret == 0)	/* 正しく読めなかった */
 				{
-					sprintf(list[i], "%s%s", fpath, z_name);
+					continue;
 				}
+				else
+				{
+					if(i < num)
+					{
+						for(j=i; j < num; j++)
+				{
+							sprintf(list[j], "%s%s", fpath, "null");
+							i++;
+						}
+						j=0;
+				}
+					sprintf(list[num], "%s%s", fpath, z_name);
 				i++;
+			}
 			}
 			memset(buf, 0, sizeof(buf));
 		}
@@ -1125,6 +1188,8 @@ int16_t Load_CG_List(int8_t *fpath, int8_t *fname, CG_LIST *cg_list, uint32_t *l
 			}
 			else
 			{
+				nType = 0;
+				nTransPal = 0;
 				memset(z_name, 0, sizeof(z_name));
 				sscanf(p,"%d= %s %d %d", &num, z_name, &nType, &nTransPal);	/* format:番号 = ファイルパス＆ファイル名,グラフィックのタイプ,透過色のパレット番号 */
 #if 0
@@ -1167,13 +1232,14 @@ int16_t Load_CG_List(int8_t *fpath, int8_t *fname, CG_LIST *cg_list, uint32_t *l
 /*-------------------------------------------------------------------------------------------*/
 /* 機能		：	*/
 /*===========================================================================================*/
-int16_t Load_MACS_List(int8_t *fpath, int8_t *fname, int8_t (*macs_list)[256], uint32_t *list_max)
+int16_t Load_MACS_List(int8_t *fpath, int8_t *fname, MOV_LIST *mov_list, uint32_t *list_max)
 {
 	FILE *fp;
 	int16_t ret = 0;
 	int8_t buf[256], *p;
 	int8_t z_name[256];
 	uint32_t i=0, num=0;
+	int32_t nGR = 0, nSP = 0, nKey = 0;
 	
 	sprintf(z_name, "%s%s", fpath, fname);
 	fp = fopen(z_name, "r");
@@ -1203,12 +1269,19 @@ int16_t Load_MACS_List(int8_t *fpath, int8_t *fname, int8_t (*macs_list)[256], u
 			}
 			else
 			{
+				nGR = 0;
+				nSP = 0;
+				nKey = 0;
 				memset(z_name, 0, sizeof(z_name));
-				sscanf(p,"%d = %s", &num, z_name);
+				ret = sscanf(p,"%d= %s %d %d %d", &num, z_name, &nGR, &nSP, &nKey);	/* format:番号 = ファイルパス＆ファイル名,グラフィック,スプライト */
 				if(i == num)
 				{
-					sprintf(macs_list[i], "%s%s", fpath, z_name);
+					sprintf( mov_list->bFileName, "%s%s", fpath, z_name );
+					(mov_list)->bGR = (int8_t)nGR;
+					(mov_list)->bSP = (int8_t)nSP;
+					(mov_list)->bKey = (int8_t)nKey;
 				}
+				mov_list++;
 				i++;
 			}
 			memset(buf, 0, sizeof(buf));
@@ -1624,8 +1697,8 @@ int16_t Get_FileAlive(const int8_t *sFile)
 /*===========================================================================================*/
 int16_t Get_ZPDFileName(const int8_t *sFile, int8_t *sZpdFile)
 {
-	int16_t found_63 = 0;
-	int16_t found_2E = 0;
+	int16_t found_63 = 0;	/* c */
+	int16_t found_00 = 0;	/* null */
 	uint8_t	buffer[1];
 	size_t i=0;
     size_t capacity = 1024; // バッファの初期容量
@@ -1681,8 +1754,8 @@ int16_t Get_ZPDFileName(const int8_t *sFile, int8_t *sZpdFile)
         if (fread(buffer, sizeof(uint8_t), 1, file) != 1) {
             break;
         }
-        if (buffer[0] == 0x00) {
-            found_2E = 1;
+        if (buffer[0] == 0x00) {	/* 終端を探す */
+            found_00 = 1;
             break;
         }
         // データをバッファに追加
@@ -1705,8 +1778,8 @@ int16_t Get_ZPDFileName(const int8_t *sFile, int8_t *sZpdFile)
 		}
     }
 
-    // 0x2Eが見つからなかった場合
-    if (found_2E == 0) {
+    // 0x00が見つからなかった場合
+    if (found_00 == 0) {
         fclose(file);
         free(data);
         return 2;

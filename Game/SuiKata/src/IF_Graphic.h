@@ -13,22 +13,29 @@ enum
 	POS_RIGHT,
 };
 
+#define G_COL_OFST	(0x00)
 #define G_BG		(0x00)
-#define G_BLACK		(0x01)
-#define G_GRAY		(0x02)
-#define G_WHITE		(0x03)
-#define G_D_RED		(0x04)
-#define G_D_GREEN	(0x05)
-#define G_D_YELLOW	(0x06)
-#define G_D_BLUE	(0x07)
-#define G_PURPLE	(0x08)
-#define G_INDIGO	(0x09)
-#define G_RED		(0x0A)
-#define G_GREEN		(0x0B)
-#define G_YELLOW	(0x0C)
-#define G_BLUE		(0x0D)
-#define G_L_PINK	(0x0E)
-#define G_L_BLUE	(0x0F)
+#define G_BLACK		(0x01 + G_COL_OFST)
+#define G_D_GRAY	(0x02 + G_COL_OFST)
+#define G_WHITE		(0x03 + G_COL_OFST)
+#define G_D_RED		(0x04 + G_COL_OFST)
+#define G_D_GREEN	(0x05 + G_COL_OFST)
+#define G_D_YELLOW	(0x06 + G_COL_OFST)
+#define G_D_BLUE	(0x07 + G_COL_OFST)
+#define G_PURPLE	(0x08 + G_COL_OFST)
+#define G_INDIGO	(0x09 + G_COL_OFST)
+#define G_RED		(0x0A + G_COL_OFST)
+#define G_GREEN		(0x0B + G_COL_OFST)
+#define G_YELLOW	(0x0C + G_COL_OFST)
+#define G_BLUE		(0x0D + G_COL_OFST)
+#define G_L_PINK	(0x0E + G_COL_OFST)
+#define G_L_BLUE	(0x0F + G_COL_OFST)
+
+#define G16b_BLACK	(0x0000)
+#define G16b_WHITE	(0xFFFF)
+
+#define F_MOJI		(G_WHITE)
+#define F_MOJI_BAK	(G_BLUE)
 
 #define	TRANS_PAL		(0x00)
 #define	CG_MAX			(27)		/* グラフィックパレット数に依存 */
@@ -128,7 +135,8 @@ extern	void	G_HOME(uint8_t);
 extern	void	G_VIEW(uint8_t);
 extern	void	G_Palette_INIT(void);
 extern	void	G_PaletteSetZero(void);
-extern	void	G_PaletteSet(int16_t, int16_t);
+extern	void	G_PaletteSet(int16_t, int32_t);
+extern	void	G_Palette_HALF(void);
 extern	int16_t	G_Stretch_Pict( int16_t , uint16_t , int16_t , uint16_t , uint8_t , int16_t , uint16_t, int16_t, uint16_t, uint8_t );
 extern	int16_t G_Stretch_Pict_toVRAM(	int16_t, int16_t, uint8_t, uint8_t, uint8_t , uint8_t , uint16_t *, uint16_t, uint16_t, int8_t, uint8_t);
 extern	int16_t G_Stretch_Pict_To_Mem( uint16_t	*, uint16_t, uint16_t, uint16_t	*, uint16_t, uint16_t);
@@ -152,5 +160,7 @@ extern	int16_t	PutGraphic_To_Symbol16(uint8_t *, uint16_t , uint16_t , uint16_t 
 extern	int16_t	PutGraphic_To_Symbol24(uint8_t *, uint16_t , uint16_t , uint16_t );
 extern	int16_t PutGraphic_To_Symbol24_Xn(uint8_t *, uint16_t, uint16_t, uint16_t, uint16_t);
 extern	int16_t	G_Scroll(int16_t, int16_t, uint8_t);
+extern	int16_t G_SP_to_GR_Load(int8_t* , uint32_t , int16_t* , uint32_t , int16_t , int16_t , uint16_t );
+extern	int16_t G_STG68K_to_GR_Load(int8_t* , uint32_t , int16_t* , uint32_t , int8_t* , uint32_t , int16_t , int16_t , uint16_t, int8_t );
 
 #endif	/* IF_GRAPHIC_H */

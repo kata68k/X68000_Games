@@ -33,15 +33,23 @@ void PCG_DATA_LOAD(void);
 void PCG_INIT_CHAR(void)
 {
 	uint32_t	i, j;
-	uint32_t	uPCG_list;
+	uint32_t	uPCG_list = 0;
 	uint32_t	uPCG_num;
-	uint16_t	uPCG_SP_offset = PCG_16x16_AREA;	/* 0~0x2FはBG */
-	uint16_t	uPCG_SP_next = 0x00;	/* 0はBG */
+	uint16_t	uPCG_SP_offset = 0;
+	uint16_t	uPCG_SP_next = 0x0;	/* 0=BG */
 	uint8_t		ubOK;
 	uint8_t		ubPri = 0x00;
 	uint8_t		ubPal = 0x00;
+	uint16_t	uPlane = 0xFFFF;
 
-	printf("SP PCG_INIT_CHAR");
+	uPCG_SP_offset = PCG_16x16_AREA;
+
+	puts("SP PCG_INIT_CHAR");
+	/* スプライト管理用バッファのクリア */
+	for(uPCG_num = 0; uPCG_num < PCG_NUM_MAX; uPCG_num++)
+	{
+		memset(&g_stPCG_DATA[uPCG_num], 0, sizeof(ST_PCG) );
+	}
 	
 	/* 自車スプライト */
 	for(uPCG_num = 0; uPCG_num < PCG_NUM_MAX; uPCG_num++)
@@ -62,7 +70,7 @@ void PCG_INIT_CHAR(void)
 			{
 				uPCG_list = 0;
 				ubOK = FALSE;
-				continue;
+				break;
 			}
 			case	SP_SHIP_0	:	/* 自機 */
 			{
@@ -74,7 +82,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2F;													/* プライオリティ */
 				if(uPCG_num == SP_SHIP_0)
 				{
@@ -101,7 +109,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2E;
 				if(uPCG_num == SP_GAL_0)
 				{
@@ -125,7 +133,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2E;
 				if(uPCG_num == SP_ARROW_0)
 				{
@@ -196,7 +204,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2D;
 				if(uPCG_num == SP_BALL_S_48)
 				{
@@ -238,7 +246,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2C;
 				if(uPCG_num == SP_BALL_M_16)
 				{
@@ -272,7 +280,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;				/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2B;
 				if(uPCG_num == SP_BALL_L_8)
 				{
@@ -300,7 +308,7 @@ void PCG_INIT_CHAR(void)
 				ubPal 				= g_stST_PCG_LIST[uPCG_list].Pal;					/* パレット番号 */
 #if  CNF_XSP
 				PCG_Load_Data(NULL, 0x00, stPCG, uPCG_num, 3);
-				g_stPCG_DATA[uPCG_num].Plane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
+				uPlane		= uPCG_SP_offset + uPCG_SP_next;		/* スプライトNo. */
 				ubPri = 0x2A;
 				if(uPCG_num == SP_BALL_XL_2)
 				{
@@ -333,7 +341,12 @@ void PCG_INIT_CHAR(void)
 #if  CNF_XSP
 				*(g_stPCG_DATA[uPCG_num].pPatCodeTbl + j)	= SetXSPinfo(0, 0, ubPal, ubPri);	/* パターンコードテーブル */
 #else
-				*(g_stPCG_DATA[uPCG_num].pPatCodeTbl + j)	= SetBGcode2(0, 0, ubPal);	/* パターンコードテーブル */
+	#if XEiJ_Ex_SP
+				*(g_stPCG_DATA[uPCG_num].pPatCodeTbl + j)	= SetBGcodeEx(0, 0, 0, ubPal, 0xFF);	/* パターンコードテーブル */
+	#else
+				*(g_stPCG_DATA[uPCG_num].pPatCodeTbl + j)	= SetBGcode(0, 0, ubPal, 0xFF);	/* パターンコードテーブル */
+//				*(g_stPCG_DATA[uPCG_num].pPatCodeTbl + j)	= SetBGcode2(0, 0, ubPal);	/* パターンコードテーブル */
+	#endif
 #endif
 			}
 			g_stPCG_DATA[uPCG_num].update	= FALSE;
@@ -346,12 +359,12 @@ void PCG_INIT_CHAR(void)
 			g_stPCG_DATA[uPCG_num].update	= FALSE;
 			g_stPCG_DATA[uPCG_num].validty	= FALSE;
 		}
-#if  CNF_XSP
-		/* なし */
-#else
-		g_stPCG_DATA[uPCG_num].Plane		= 0xFFFF;		/* プレーンNo. */
+
+		g_stPCG_DATA[uPCG_num].Plane		= uPlane;		/* プレーンNo.(XSPはスプライト番号) */
+
+#ifdef DEBUG
+//		printf("%d, %d, %d, %d, %d, %d\n", uPCG_num, stPCG.Pat_w, stPCG.Pat_h, stPCG.Pat_AnimeMax, stPCG.Pat_DataMax, ubPal);
 #endif
-//		printf("%d, %d, %d, %d, %d\n", stPCG.Pat_w, stPCG.Pat_h, stPCG.Pat_AnimeMax, stPCG.Pat_DataMax, ubPal);
 #if 1
 		if((uPCG_num % 10) == 0)
 		{
@@ -392,7 +405,7 @@ void PCG_INIT_CHAR(void)
 /*===========================================================================================*/
 void PCG_DATA_LOAD(void)
 {
-	sp_dataload();
+	PCG_SP_PAL_DataLoad();
 }
 
 #endif	/* APL_PCG_C */

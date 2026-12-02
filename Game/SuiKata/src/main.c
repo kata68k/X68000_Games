@@ -58,10 +58,11 @@ enum
 #define 	Y_POS_H		(Y_POS_MAX - Y_POS_MIN)
 
 #define 	X_ACC		(0x100)
-#define 	X_ACC2		(0x200)
+#define 	X_ACC2		(0x080)
 #define 	X_DEC		(0x010)
-#define 	Y_ACC		(0x100)
-#define 	Y_ACC2		(0x200)
+#define 	Y_ACC		(0x100)		/* 重力加速度：1.0 pixel/frame^2 */
+#define 	Y_ACC2		(0x200)		/* 衝突時の反発速度 */
+#define		Y_SPEED_MAX	(0x2000)	/* 最大落下速度：24 pixel/frame */
 
 #define 	FONT24H		(24)
 #define 	FONT12W		(12)
@@ -80,7 +81,15 @@ enum
 #define		DEMO_START_END_TIME			(30000)
 #define		DEMO_GAMEOVER_TIME			(5000)
 
-
+/*
+ * ボール合体判定の許容値（ピクセル）
+ *
+ * 0 : 従来どおり
+ * 1 : 1ピクセルまで許容
+ * 2 : 2ピクセルまで許容
+ * 4 : 4ピクセルまで許容
+ */
+#define BALL_MERGE_TOLERANCE  (4)
 typedef struct
 {
 	uint8_t		bSP_num;		/* プレーン番号の先頭 */
@@ -161,9 +170,11 @@ static void print_area(void);
 static int8_t Ball_Point_Update(ST_PCG* , uint8_t );
 static int16_t Ball_Combine(ST_PCG *, int16_t, ST_PCG *, int16_t);
 static int8_t Ball_Check(int16_t);
+static void Ball_Boder_Chk();
 static void Ball_input(void);
 static void Ball_Output(void);
-
+static void Ball_ResolveDropOverlap(int16_t , ST_PCG *);
+static int8_t Ball_GetRollDirection(uint16_t , uint16_t , uint8_t );
 int16_t main(int16_t, int8_t**);
 static void App_Init(void);
 static void App_exit(void);
@@ -376,7 +387,8 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 				g_ubGameClear = TRUE;	/* ゲームクリア */
 				S_Set_Combo(0);			/* コンボカウンタ リセット */
 				S_GetPos(44, 136);		/* スコア表示座標更新 */
-				ret = S_Add_Score(1000000);	/* スコア更新 */
+				S_Add_Score(1000000);	/* スコア更新 */
+				ret = TRUE;
 
 				BallSize = 0;	/* サイズ0 */ 
 				m = 0;
@@ -386,7 +398,8 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 			{
 				S_GetPos((x >> PCG_LSB), (y >> PCG_LSB));	/* スコア表示座標更新 */
 
-				ret = S_Add_Score(1000);	/* スコア更新 */
+				S_Add_Score(1000);	/* スコア更新 */
+				ret = TRUE;
 
 				BallSize++;	/* サイズアップ */ 
 				m = Mmin(BallSize, 3);	/* 最大値＋１ */
@@ -415,7 +428,7 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 							*(p_stPCG_new->pPatCodeTbl + p) |= (pal + Mmul256(g_Ball_Color[g_stBall[n].bStatus]));	/* カラーセット */
 						}
 						p_stPCG_new->update = TRUE;
-						p_stPCG_new->status = FALSE;
+						p_stPCG_new->status = TRUE; /* 合体後は落下を再開 */
 
 						width	= Mmul16(p_stPCG_new->Pat_w);
 						height	= Mmul16(p_stPCG_new->Pat_h);
@@ -443,7 +456,7 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 						p_stPCG_new->x = x1;
 						p_stPCG_new->y = y1;
 
-					    Ball_mark_area(p_stPCG_new, 1, list_num); // 新しい位置をセット
+						Ball_mark_area(p_stPCG_new, 1, list_num); // 新しい位置をセット
 						break;
 					}
 				}
@@ -500,13 +513,15 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 				g_ubGameClear = TRUE;	/* ゲームクリア */
 				S_Set_Combo(0);			/* コンボカウンタ リセット */
 				S_GetPos(44, 136);		/* スコア表示座標更新 */
-				ret = S_Add_Score(1000000);	/* スコア更新 */
+				S_Add_Score(1000000);	/* スコア更新 */
+				ret = TRUE;
 			}
 			else
 			{
 				S_GetPos((x >> PCG_LSB), (y >> PCG_LSB));	/* スコア表示座標更新 */
 
-				ret = S_Add_Score(100);	/* スコア更新 */
+				S_Add_Score(100);	/* スコア更新 */
+				ret = TRUE;
 
 				pal = Mmul256(g_stST_PCG_LIST[list_num].Pal);
 				for(k=0; k < p_stPCG->Pat_DataMax; k++)
@@ -515,13 +530,13 @@ static int16_t Ball_Combine(ST_PCG *p_stPCG, int16_t mine, ST_PCG *p_stPCG_other
 					*(p_stPCG->pPatCodeTbl + k) |= (pal + Mmul256(g_Ball_Color[g_stBall[i].bStatus]));	/* カラーセット */
 				}
 				p_stPCG->update = TRUE;
-				p_stPCG->status = FALSE;
+				p_stPCG->status = TRUE; /* 合体後は落下を再開 */
 				p_stPCG->x = x1;
 				p_stPCG->y = y1;
 				p_stPCG->dy = 0;
 				p_stPCG->dx = 0;
 
-			    Ball_mark_area(p_stPCG, 1, list_num); // 新しい位置をセット
+				Ball_mark_area(p_stPCG, 1, list_num); // 新しい位置をセット
 			}
 		}
 	}
@@ -552,49 +567,49 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 	uint16_t x_Ofst_s, x_Ofst_e;
 	uint16_t y_Ofst_s, y_Ofst_e;
 
-    uint16_t left;
-    uint16_t right;
-    uint16_t top;
-    uint16_t bottom;
+	uint16_t left;
+	uint16_t right;
+	uint16_t top;
+	uint16_t bottom;
 
 	uint8_t bFlag = 0;
 
-    if ( *new_x <= X_POS_MIN )
+	if ( *new_x <= X_POS_MIN )
 	{
 		*new_x = X_POS_MIN;
 		bFlag |= Bit_4;	/* X方向 */
-    }
-    if ((*new_x + width) >= X_POS_MAX )
+	}
+	if (*new_x >= (X_POS_MAX - width))
 	{
 		*new_x = X_POS_MAX - width;
 		bFlag |= Bit_5;	/* X方向 */
-    }
-    if (*new_y <= 0)
+	}
+	if (*new_y <= 0)
 	{
 		*new_y = 0;
 		bFlag |= Bit_6;	/* Y方向 */
-    }
-    if ((*new_y + height) >= g_TB_GameLevel[g_nGameLevel]) 
+	}
+	if (*new_y >= (g_TB_GameLevel[g_nGameLevel] - height)) 
 	{
 		*new_y = g_TB_GameLevel[g_nGameLevel] - height;
 		bFlag |= Bit_7;	/* Y方向 */
-    }
+	}
 
 #if 1
-    x		= *new_x + g_stST_PCG_LIST[bListNum].hit_x;
+	x		= *new_x + g_stST_PCG_LIST[bListNum].hit_x;
 	y		= *new_y + g_stST_PCG_LIST[bListNum].hit_y;
 	left	= x & 0xFF;
 	top		= y & 0xFF;
 
 	width	= g_stST_PCG_LIST[bListNum].hit_width;
 	height	= g_stST_PCG_LIST[bListNum].hit_height;
-    right	= (left + width) & 0xFF;
-    bottom	= (top + height) & 0xFF;
+	right	= (left + width) & 0xFF;
+	bottom	= (top + height) & 0xFF;
 #else
-    left = *new_x;
+	left = *new_x;
 	top = *new_y;
-    right = *new_x + width;
-    bottom = *new_y + height;
+	right = *new_x + width;
+	bottom = *new_y + height;
 #endif
 	
 #if 1
@@ -617,7 +632,7 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 
 #if 1
 	x = x_Ofst_s;
-    for (y = y_Ofst_s; y >= y_Ofst_e; y--)	/* 左線 */
+	for (y = y_Ofst_s; y >= y_Ofst_e; y--)	/* 左線 */
 	{
 		if (g_bAREA[y][x] != 0) /* ボールが存在する */
 		{
@@ -627,7 +642,7 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 	}
 
 	x = x_Ofst_e;
-    for (y = y_Ofst_s; y >= y_Ofst_e; y--)	/* 右線 */
+	for (y = y_Ofst_s; y >= y_Ofst_e; y--)	/* 右線 */
 	{
 		if (g_bAREA[y][x] != 0) /* ボールが存在する */
 		{
@@ -656,11 +671,28 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 		}
 	}
 
-	if( bFlag != 0u )
+
+	if(bFlag != 0u)
 	{
-		*pbStat = Mbset(*pbStat, 0xFF, bFlag);	/* フラグセット */
-		ret = TRUE;
+		/*
+		* 衝突フラグを保存
+		*/
+		*pbStat = Mbset(*pbStat, 0xFF, bFlag);
+
+		/*
+		* 左右の壁だけの接触では移動を中断しない。
+		*
+		* ボールとの接触、上下方向の境界接触では
+		* 従来どおり移動を中断する。
+		*/
+		if((bFlag & (Bit_0 | Bit_1 |
+					Bit_2 | Bit_3 |
+					Bit_6 | Bit_7)) != 0u)
+		{
+			ret = TRUE;
+		}
 	}
+
 
 #ifdef DEBUG	/* デバッグコーナー */
 	
@@ -702,11 +734,11 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 #endif
 	
 #else
-    for (y = y_OK; y >= top; y--)
+	for (y = y_OK; y >= top; y--)
 	{
 		for ( x = left; x < right; x++ )
 		{
-            if (g_bAREA[y][x] == 1) /* ボールが存在する */
+			if (g_bAREA[y][x] == 1) /* ボールが存在する */
 			{
 				if(y == y_OK)
 				{
@@ -721,14 +753,14 @@ static uint8_t Ball_check_collision(uint16_t* new_x, uint16_t* new_y, uint16_t w
 				{
 					*new_y = y;	/* 下面に何かあった */
 					*pbStat = Mbset(*pbStat, 0xFF, Bit_3);	/* Y方向 */
-	                return TRUE;
+					return TRUE;
 				}
-            }
-        }
-    }
+			}
+		}
+	}
 #endif
 
-    return ret;
+	return ret;
 }
 
 /*===========================================================================================*/
@@ -742,10 +774,10 @@ static void Ball_mark_area(ST_PCG* p_stPCG, int8_t bValue, uint8_t bListNum)
 {
 	uint16_t x, y;
 	uint16_t width, height;
-    uint16_t left;
-    uint16_t right;
-    uint16_t top;
-    uint16_t bottom;
+	uint16_t left;
+	uint16_t right;
+	uint16_t top;
+	uint16_t bottom;
 
 	x = p_stPCG->x >> PCG_LSB;
 	y = p_stPCG->y >> PCG_LSB;
@@ -759,36 +791,36 @@ static void Ball_mark_area(ST_PCG* p_stPCG, int8_t bValue, uint8_t bListNum)
 	height	= Mmul16(p_stPCG->Pat_h);
 #endif
 
-    left = x;
-    right = x + width;
-    top = y;
-    bottom = y + height;
+	left = x;
+	right = x + width;
+	top = y;
+	bottom = y + height;
 
 	if(left > 0xFF)return;
 	if(right > 0xFF)right = 0xFF;
 	if(top > 0xFF)return;
 	if(bottom > 0xFF)bottom = 0xFF;
 
-    for ( y = top; y < bottom; y++ ) 
+	for ( y = top; y < bottom; y++ ) 
 	{
-        for ( x = left; x < right; x += SP_W2 ) 
+		for ( x = left; x < right; x += SP_W2 ) 
 		{
 			if(g_bAREA[y][x] == 0)
 			{
 				if(bValue > 0)
 				{
-		            g_bAREA[y][x] += bValue;
+					g_bAREA[y][x] += bValue;
 				}
 			}
 			else
 			{
-	            g_bAREA[y][x] += bValue;
+				g_bAREA[y][x] += bValue;
 			}
-        }
-    }
+		}
+	}
 	
 	x = right;
-    for ( y = top; y < bottom; y++ ) 
+	for ( y = top; y < bottom; y++ ) 
 	{
 		if(g_bAREA[y][x] == 0)
 		{
@@ -803,23 +835,23 @@ static void Ball_mark_area(ST_PCG* p_stPCG, int8_t bValue, uint8_t bListNum)
 		}
 	}
 
-    for ( y = top; y < bottom; y += SP_H2 ) 
+	for ( y = top; y < bottom; y += SP_H2 ) 
 	{
-        for ( x = left; x < right; x++ ) 
+		for ( x = left; x < right; x++ ) 
 		{
 			if(g_bAREA[y][x] == 0)
 			{
 				if(bValue > 0)
 				{
-		            g_bAREA[y][x] += bValue;
+					g_bAREA[y][x] += bValue;
 				}
 			}
 			else
 			{
-	            g_bAREA[y][x] += bValue;
+				g_bAREA[y][x] += bValue;
 			}
-        }
-    }
+		}
+	}
 
 	y = bottom;
 	for ( x = left; x < right; x++ ) 
@@ -849,256 +881,548 @@ static void print_area(void)
 {
  	uint16_t x, y;
 
-    for ( y = 0; y < 256; y += 1)
+	for ( y = 0; y < 256; y += 1)
 	{
-        for ( x = X_POS_MIN; x < X_POS_MAX; x += 1)
+		for ( x = X_POS_MIN; x < X_POS_MAX; x += 1)
 		{
 			switch(g_bAREA[y][x])
 			{
 				case 0:
 				{
-		            Draw_Pset( x, y, G_BG);	/* 何もなし */
+					Draw_Pset( x, y, G_BG);	/* 何もなし */
 					break;
 				}
 				case 1:
 				{
-		            Draw_Pset( x, y, G_INDIGO);	/* 何かある */
+					Draw_Pset( x, y, G_INDIGO);	/* 何かある */
 					break;
 				}
 				case 2:
 				{
-		            Draw_Pset( x, y, G_RED);	/* 何かある */
+					Draw_Pset( x, y, G_RED);	/* 何かある */
 					break;
 				}
 				case 3:
 				{
-		            Draw_Pset( x, y, G_GREEN);	/* 何かある */
+					Draw_Pset( x, y, G_GREEN);	/* 何かある */
 					break;
 				}
 				default:
 				{
-		            Draw_Pset( x, y, G_YELLOW);	/* 何かある */
+					Draw_Pset( x, y, G_YELLOW);	/* 何かある */
 					break;
 				}
 			}
-        }
-    }
+		}
+	}
 }
+
 /*===========================================================================================*/
-/* 関数名	：	*/
-/* 引数		：	*/
-/* 戻り値	：	*/
-/*-------------------------------------------------------------------------------------------*/
-/* 機能		：	*/
+/* 関数名   ：Ball_Point_Update															  */
+/* 機能	 ：ボールの移動・衝突処理														 */
 /*===========================================================================================*/
 static int8_t Ball_Point_Update(ST_PCG* p_stPCG, uint8_t list_num)
 {
-#ifdef DEBUG	/* デバッグコーナー */
+#ifdef DEBUG
 	int8_t sBuf[128] = {0};
 #endif
-	int8_t	ret = TRUE;
- 	uint16_t x, y;
+
+	int8_t ret = TRUE;
+
+	uint16_t x, y;
 	int16_t dx, dy;
+
 	uint16_t width, height;
 	uint16_t h_width, h_height;
+
 	uint16_t new_x, new_y;
 	uint16_t old_x, old_y;
+
 	uint16_t end_y;
-	uint8_t	bStat = 0;
+
+	uint8_t bStat;
+	uint8_t hitStat;
+
+	int32_t nx, ny;
+	int32_t vy;
+
+	int16_t step;
+	int16_t steps;
+	int32_t step_x;
+	int32_t step_y;
+	int32_t max_step;
+
+	uint16_t safe_x;
+	uint16_t safe_y;
+	uint16_t test_x;
+	uint16_t test_y;
+	
+	int8_t roll_dir;
+
+	uint16_t roll_x;
+	uint16_t roll_y;
+
+	uint8_t roll_hit;
+	uint8_t bRolled;
+	int16_t impact_speed;
+	int16_t roll_power;
 
 	/* 現在の位置 */
-#if 0
-	x += g_stST_PCG_LIST[bListNum].hit_x;
-	y += g_stST_PCG_LIST[bListNum].hit_y;
-#else
 	x = p_stPCG->x;
 	y = p_stPCG->y;
-#endif
+
 	dx = p_stPCG->dx;
 	dy = p_stPCG->dy;
-	width	= Mmul16(p_stPCG->Pat_w);
-	height	= Mmul16(p_stPCG->Pat_h);
-	h_width		= g_stST_PCG_LIST[list_num].hit_width;
-	h_height	= g_stST_PCG_LIST[list_num].hit_height;
-	old_x = x >> PCG_LSB;
-	old_y = y >> PCG_LSB;
+
+	width  = Mmul16(p_stPCG->Pat_w);
+	height = Mmul16(p_stPCG->Pat_h);
+
+	h_width  = g_stST_PCG_LIST[list_num].hit_width;
+	h_height = g_stST_PCG_LIST[list_num].hit_height;
+
+	new_x = x >> PCG_LSB;
+	new_y = y >> PCG_LSB;
+
+	old_x = new_x;
+	old_y = new_y;
 
 	end_y = g_TB_GameLevel[g_nGameLevel] - height;
 
-	/* 新しい位置 */
-    p_stPCG->dy += Y_ACC;
-	p_stPCG->dy = Mmin(p_stPCG->dy, 0x1000);
-    new_x = (x + p_stPCG->dx) >> PCG_LSB;
-    new_y = (y + p_stPCG->dy) >> PCG_LSB;
+	/*
+	 * 重力加速度
+	 */
+	vy = (int32_t)dy + Y_ACC;
 
-	/* 当たり判定その１ */
-    if (Ball_check_collision(&new_x, &new_y, width, height, list_num, &bStat))	/* 枠外もしくはヒット */
+	/* 最大落下速度 */
+	if(vy > Y_SPEED_MAX)
 	{
-		/* -------------------- < 4 > -------------------- */
-		if((bStat & (Bit_0 | Bit_1 | Bit_2 | Bit_3)) == (Bit_0 | Bit_1 | Bit_2 | Bit_3))	/* 全てに障害物があった */
+		vy = Y_SPEED_MAX;
+	}
+
+	dy = (int16_t)vy;
+
+	/*
+	 * 移動量を計算
+	 * 速度は8.8固定小数点
+	 */
+	step_x = dx;
+	step_y = vy;
+
+	if(step_x < 0)
+	{
+		step_x = -step_x;
+	}
+
+	if(step_y < 0)
+	{
+		step_y = -step_y;
+	}
+
+	max_step = (step_x > step_y) ? step_x : step_y;
+
+	/*
+	 * 最大4ピクセル単位に分割
+	 */
+	steps = (int16_t)(
+		(max_step + (4L << PCG_LSB) - 1) /
+		(4L << PCG_LSB)
+	);
+
+	if(steps < 1)
+	{
+		steps = 1;
+	}
+
+	safe_x = old_x;
+	safe_y = old_y;
+
+	bStat = 0;
+
+	/*
+	 * 分割移動による衝突判定
+	 *
+	 * X方向とY方向を別々に判定する。
+	 */
+	for(step = 1; step <= steps; step++)
+	{
+		nx = (int32_t)x +
+			((int32_t)p_stPCG->dx * step) / steps;
+
+		ny = (int32_t)y +
+			(vy * step) / steps;
+
+		if(nx < 0)
 		{
-			p_stPCG->dx = 0; // 止める
-			p_stPCG->dy = 0; // 止める
+			nx = 0;
 		}
-		/* -------------------- < 3 > -------------------- */
-		else if((bStat & (Bit_0 | Bit_1 | Bit_3 )) == (Bit_0 | Bit_1 | Bit_3 ))	/* 上が開いていた */
+
+		if(ny < 0)
 		{
-			p_stPCG->dx = 0; // 止める
-			p_stPCG->dy = -Y_ACC2;	/* 上方向へ */
+			ny = 0;
 		}
-		else if((bStat & (Bit_0 | Bit_1 | Bit_2 )) == (Bit_0 | Bit_1 | Bit_2 ))	/* 下が開いていた */
+
+		/*
+		 * 現在の安全位置を保存
+		 */
+		safe_x = new_x;
+		safe_y = new_y;
+
+		/*===================================================*/
+		/* X方向の移動判定								   */
+		/*===================================================*/
+
+		test_x = (uint16_t)(nx >> PCG_LSB);
+		test_y = new_y;
+
+		hitStat = 0;
+
+		Ball_check_collision(
+			&test_x,
+			&test_y,
+			width,
+			height,
+			list_num,
+			&hitStat
+		);
+
+		/*
+		 * 左右のボールとの衝突
+		 *
+		 * X方向の移動だけを取り消す。
+		 */
+		if((hitStat & (Bit_0 | Bit_1)) != 0u)
 		{
-			p_stPCG->dx = 0; // 止める
-			/* 下へ */
-		}
-		else if((bStat & (Bit_1 | Bit_2 | Bit_3)) == (Bit_1 | Bit_2 | Bit_3))	/* 左が開いていた */
-		{
-			if(p_stPCG->dx >= 0)p_stPCG->dx = -X_ACC;	/* 左へ */
-			p_stPCG->dy = 0; // 止める
-		}
-		else if((bStat & (Bit_0 | Bit_2 | Bit_3)) == (Bit_0 | Bit_2 | Bit_3))	/* 右が開いていた */
-		{
-			if(p_stPCG->dx <= 0)p_stPCG->dx = X_ACC;	/* 右へ */
-			p_stPCG->dy = 0; // 止める
-		}
-		/* -------------------- < 2 > -------------------- */
-		else if((bStat & (Bit_2 | Bit_3)) == (Bit_2 | Bit_3))	/* 上下に障害物があった */
-		{
-			/* 左右 */
-			p_stPCG->dy = 0; // 止める
-		}
-		else if((bStat & (Bit_0 | Bit_1)) == (Bit_0 | Bit_1))	/* 左右に障害物があった */
-		{
-			p_stPCG->dx = 0; // 止める
-			/* 上下 */
-		}
-		else if((bStat & (Bit_0 | Bit_3)) == (Bit_0 | Bit_3))	/* 左下に障害物があった */
-		{
-			if(p_stPCG->dx <= 0)p_stPCG->dx = X_ACC;	/* 右へ */
-			p_stPCG->dy = 0; // 止める
-		}
-		else if((bStat & (Bit_1 | Bit_3)) == (Bit_1 | Bit_3))	/* 右下に障害物があった */
-		{
-			if(p_stPCG->dx >= 0)p_stPCG->dx = -X_ACC;	/* 左へ */
-			p_stPCG->dy = 0; // 止める
-		}
-		else if((bStat & (Bit_0 | Bit_2)) == (Bit_0 | Bit_2))	/* 左上に障害物があった */
-		{
-			if(p_stPCG->dx <= 0)p_stPCG->dx = X_ACC;	/* 右へ */
-			/* 下へ */
-		}
-		else if((bStat & (Bit_1 | Bit_2)) == (Bit_1 | Bit_2))	/* 右上に障害物があった */
-		{
-			if(p_stPCG->dx >= 0)p_stPCG->dx = -X_ACC;	/* 左へ */
-			/* 下へ */
-		}
-		/* -------------------- < 1 > -------------------- */
-		else if((bStat & Bit_3) == Bit_3)	/* 下に障害物があった */
-		{
-			/* 左右 */
-			p_stPCG->dy = 0; // 止める
+			new_x = safe_x;
+
+			bStat |= (hitStat & (Bit_0 | Bit_1));
 		}
 		else
 		{
+			/*
+			 * 衝突していなければX座標を更新。
+			 *
+			 * 左右の壁に当たった場合は、
+			 * Ball_check_collision() が座標を補正する。
+			 */
+			new_x = test_x;
 
+			if((hitStat & (Bit_4 | Bit_5)) != 0u)
+			{
+				bStat |= (hitStat & (Bit_4 | Bit_5));
+			}
 		}
 
-		/* -------------------- < 端の処理 > -------------------- */
-		if((bStat & Bit_4) == Bit_4)	/* 左端のみ */
+		/*
+		 * 左右方向の反射
+		 */
+		if((hitStat & Bit_0) != 0u)
 		{
-			if(p_stPCG->dx < 0)p_stPCG->dx = X_ACC;	// 反転
-			else p_stPCG->dx = 0; // 止める
-			/* 下へ */
+			if(dx < 0)
+			{
+				dx = (int16_t)(-dx);
+			}
 		}
-		else if((bStat & Bit_5) == Bit_5)	/* 右端のみ */
+
+		if((hitStat & Bit_1) != 0u)
 		{
-			if(p_stPCG->dx > 0)p_stPCG->dx = -X_ACC;	// 反転
-			else p_stPCG->dx = 0; // 止める
-			/* 下へ */
+			if(dx > 0)
+			{
+				dx = (int16_t)(-dx);
+			}
+		}
+
+		if((hitStat & Bit_4) != 0u)
+		{
+			if(dx < 0)
+			{
+				dx = (int16_t)(-dx);
+			}
+		}
+
+		if((hitStat & Bit_5) != 0u)
+		{
+			if(dx > 0)
+			{
+				dx = (int16_t)(-dx);
+			}
+		}
+
+		/*===================================================*/
+		/* Y方向の移動判定								   */
+		/*===================================================*/
+
+		test_x = new_x;
+		test_y = (uint16_t)(ny >> PCG_LSB);
+
+		hitStat = 0;
+
+		Ball_check_collision(
+			&test_x,
+			&test_y,
+			width,
+			height,
+			list_num,
+			&hitStat
+		);
+
+		/*
+		 * 上下方向の衝突だけを採用する。
+		 *
+		 * Bit_0 / Bit_1 は左右方向の接触なので、
+		 * ここでは落下を止めない。
+		 */
+		if((hitStat & (Bit_2 | Bit_3 | Bit_6 | Bit_7)) != 0u)
+		{
+			bStat |= (hitStat & (Bit_2 | Bit_3 | Bit_6 | Bit_7));
+
+			/*
+			 * Y方向だけ安全位置に戻す。
+			 */
+			new_y = safe_y;
+
+			/*
+			 * 上側に障害物
+			 */
+			if((hitStat & Bit_2) != 0u)
+			{
+				if(dy < 0)
+				{
+					dy = (int16_t)(-dy);
+				}
+			}
+
+			/*
+			 * 下側に障害物
+			 */
+			/*
+			* 下方向の衝突
+			*
+			* 安定して支えられている場合は停止する。
+			* 支持状態が偏っている場合は、空き方向へ転がる。
+			*/
+			bRolled = FALSE;
+
+			if((hitStat & Bit_3) != 0u)
+			{
+				/*
+				* 衝突直前の落下速度を保存
+				*/
+				impact_speed = dy;
+
+				dy = 0;
+
+				if((hitStat & Bit_7) == 0u)
+				{
+					/*
+					* 一定以上の勢いがある場合だけ転がる
+					*/
+					if(impact_speed > 0x0100)
+					{
+						roll_dir = Ball_GetRollDirection(
+							new_x, test_y, list_num);
+
+						if(roll_dir != 0)
+						{
+							roll_x = new_x;
+							roll_y = safe_y;
+
+							if(roll_dir > 0)
+							{
+								roll_x += 2u;
+							}
+							else
+							{
+								if(roll_x >= (X_POS_MIN + 2u))
+									roll_x -= 2u;
+								else
+									roll_dir = 0;
+							}
+
+							if((roll_dir != 0) && (roll_y >= 2u))
+							{
+								roll_y -= 2u;
+								roll_hit = 0;
+
+								Ball_check_collision(
+									&roll_x,
+									&roll_y,
+									width,
+									height,
+									list_num,
+									&roll_hit
+								);
+
+								if(roll_hit == 0u)
+								{
+									new_x = roll_x;
+									new_y = roll_y;
+
+									/*
+									* 横方向の速度を減衰
+									* 現在の速度の3/4にする
+									*/
+									dx = (int16_t)(((int32_t)dx * 3L) / 4L);
+
+									/*
+									* 衝突速度に応じた転がりの勢い
+									*/
+									roll_power = (int16_t)(impact_speed >> 3);
+
+									if(roll_power > X_ACC2)
+									{
+										roll_power = X_ACC2;
+									}
+
+									if(roll_dir > 0)
+									{
+										dx += roll_power;
+									}
+									else
+									{
+										dx -= roll_power;
+									}
+
+									/*
+									* 縦方向の反発速度を半分にする
+									*/
+									dy = (int16_t)(-(impact_speed >> 1));
+
+									bRolled = TRUE;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			if((hitStat & Bit_2) != 0u)
+			{
+				if(dy < 0)
+					dy = (int16_t)(-dy);
+			}
+
+			if((hitStat & Bit_6) != 0u)
+			{
+				if(dy < 0)
+					dy = (int16_t)(-dy);
+			}
+
+			if((hitStat & Bit_7) != 0u)
+			{
+				if(dy > 0)
+					dy = 0;
+			}
+
+			if(bRolled == TRUE)
+			{
+				p_stPCG->status = TRUE;
+				ret = TRUE;
+			}
+			else
+			{
+				p_stPCG->status = FALSE;
+				ret = FALSE;
+			}
+
+			break;
 		}
 		else
 		{
-
-		}
-
-		if((bStat & Bit_6) == Bit_6)	/* 天井に障害物があった */
-		{
-			/* 左右 */
-			/* 下へ */
-		}
-		else if((bStat & Bit_7) == Bit_7)	/* 底辺に障害物があった */
-		{
-			/* 左右 */
-			if(p_stPCG->dy > 0)p_stPCG->dy = 0; // 止める
-		}
-		else	/* どちらかに障害物があった */
-		{
-			/* 左右 */
-			/* 下へ */
-		}
-
-		/* 再計算 */
-		new_x = (x + p_stPCG->dx) >> PCG_LSB;
-		new_y = (y + p_stPCG->dy) >> PCG_LSB;
-
-		p_stPCG->status = FALSE;	/* 移動停止 */
-
-		ret = FALSE;
-    }
-	else
-	{
-		if(new_y < old_y)	/* 当たり判定のない上昇を止める */
-		{
-			p_stPCG->dy = Y_ACC;
-			new_y = old_y;
+			/*
+			 * 上下方向に衝突していなければ、
+			 * Y座標を更新する。
+			 *
+			 * 左右方向の接触があっても落下を継続する。
+			 */
+			new_y = test_y;
 		}
 	}
 
-	if(new_y > old_y)	/* 上限値を超える場合は、持ち上げる */
+	/*
+	 * 上昇時の異常移動を抑制
+	 */
+	if((bStat == 0u) && (new_y < old_y))
 	{
-		if((new_y - old_y) > 200)
-		{
-			p_stPCG->dy = Y_ACC;
-			new_y = 0;
-		}
+		new_y = old_y;
 	}
 
-	if(new_y > end_y)	/* 下限値を超える場合は、持ち上げる */
+	/*
+	 * 下限を超えた場合
+	 */
+	if(new_y > end_y)
 	{
 		new_y = end_y;
-	}
 
-	p_stPCG->x = new_x << PCG_LSB;	/* 横 更新 */
-	p_stPCG->y = new_y << PCG_LSB;	/* 縦 更新 */
+		if(dy > 0)
+		{
+			dy = 0;
+		}
 
-	if((p_stPCG->dx == 0) && (p_stPCG->dy == 0))
-	{
-		p_stPCG->status = FALSE;	/* 移動停止 */
+		p_stPCG->status = FALSE;
 		ret = FALSE;
 	}
-	
-	/* 次回用 */
-	if(p_stPCG->dx == 0)
+
+	/*
+	 * 速度を保存
+	 */
+	p_stPCG->dx = dx;
+	p_stPCG->dy = dy;
+
+	/*
+	 * 座標を更新
+	 */
+	p_stPCG->x = new_x << PCG_LSB;
+	p_stPCG->y = new_y << PCG_LSB;
+
+	/*
+	 * 停止判定
+	 */
+	if((dx == 0) && (dy == 0))
 	{
-		/* 何もしない */
-	}
-	else if(old_x < new_x)
-	{
-		p_stPCG->dx -= X_DEC;		/* 減速 */
-	}
-	else
-	{
-		p_stPCG->dx += X_DEC;		/* 減速 */
+		p_stPCG->status = FALSE;
+		ret = FALSE;
 	}
 
-#ifdef DEBUG	/* デバッグコーナー */
-	if( (g_uDebugNum & Bit_4) != 0u )	/* 加速度表示 */
+	/*
+	 * 横方向の減速
+	 */
+	if(dx > 0)
+	{
+		dx -= X_DEC;
+
+		if(dx < 0)
+		{
+			dx = 0;
+		}
+	}
+	else if(dx < 0)
+	{
+		dx += X_DEC;
+
+		if(dx > 0)
+		{
+			dx = 0;
+		}
+	}
+
+	p_stPCG->dx = dx;
+
+#ifdef DEBUG
+	if((g_uDebugNum & Bit_4) != 0u)
 	{
 		x = p_stPCG->x >> PCG_LSB;
 		y = p_stPCG->y >> PCG_LSB;
+
 		memset(sBuf, 0, sizeof(sBuf));
-		sprintf(sBuf, "%d,%d", (int8_t)(p_stPCG->dx >> PCG_LSB), (int8_t)(p_stPCG->dy >> PCG_LSB));
-		PutGraphic_To_Symbol12(sBuf, x, y, F_MOJI );	
+
+		sprintf(
+			sBuf,
+			"%d,%d",
+			(int8_t)(p_stPCG->dx >> PCG_LSB),
+			(int8_t)(p_stPCG->dy >> PCG_LSB)
+		);
+
+		PutGraphic_To_Symbol12(sBuf, x, y, F_MOJI);
 	}
 #endif
 
@@ -1118,7 +1442,8 @@ static int8_t Ball_Check(int16_t nBallCount)
 #ifdef DEBUG	/* デバッグコーナー */
 	int8_t sBuf[128] = {0};
 #endif
-	int16_t	i, j;
+	int16_t	i, j, k;
+	int16_t	ai, aj;
 
 	uint16_t x, y;
 	uint16_t w, h;
@@ -1149,7 +1474,17 @@ static int8_t Ball_Check(int16_t nBallCount)
 #endif
 
 	uint8_t bNoMoreMove = TRUE;
-
+	
+	/* ボール同士の衝突補正 */
+	uint16_t overlap_x, overlap_y;
+	uint16_t push_i, push_j;
+	uint16_t min_x, min_y;
+	uint16_t max_x, max_y;
+	int32_t vel_i, vel_j;
+	uint8_t bNearMerge;
+	uint8_t bGap;
+	uint8_t bActualHit;
+	uint8_t bMergeHit;
 	static uint32_t s_WaitTime = PASSTIME_INIT;
 	static uint8_t s_bErase = FALSE;
 	static uint8_t s_bErase_old = FALSE;
@@ -1162,12 +1497,19 @@ static int8_t Ball_Check(int16_t nBallCount)
 	static uint32_t s_AbortTime = PASSTIME_INIT;
 	static uint32_t s_AbortTime_old = PASSTIME_INIT;
 
+	static uint8_t s_bPairHit[BALL_MAX];
+
 //	uint8_t allRectanglesNonOverlapping;
 #if 0
 	uint32_t time_st;
 #endif
 	ST_PCG	*p_stPCG = NULL;
 	ST_PCG	*p_stPCG_other = NULL;
+	/* PCG_Get_Info() の検索結果をフレーム内で再利用 */
+	static ST_PCG *s_BallPCG[BALL_MAX];
+	/* 有効ボールだけをペア判定するためのインデックス */
+	static int16_t s_BallActive[BALL_MAX];
+	static int16_t s_BallActiveCount = 0;
 
 #ifdef DEBUG	/* デバッグコーナー */
 //	static int16_t count = 0;
@@ -1206,11 +1548,240 @@ static int8_t Ball_Check(int16_t nBallCount)
 	}
 	s_bErase_old = s_bErase;
 
+	/*
+	* 新しく投下されたボールが処理再開位置より前にある場合、
+	* そのボールを処理対象に含める。
+	*
+	* 合体後に s_Resume が後方に残っている場合の対策。
+	*/
+	if((nBallCount >= 0) &&
+	((uint16_t)nBallCount < s_Resume))
+	{
+		s_Resume = (uint16_t)nBallCount;
+
+		/* 衝突済みフラグも初期化 */
+		memset(s_bPairHit, 0, sizeof(s_bPairHit));
+	}
+
+	/* 新しい処理サイクルの開始時だけ初期化 */
+	if(s_Resume == 0)
+	{
+		memset(s_bPairHit, 0, sizeof(s_bPairHit));
+	}
+	
 	s_Resume_old = s_Resume;
+	/*
+	* 合体演出中は、ボールループに入らない。
+	*
+	* T_Circle() は1回の Ball_Check() につき
+	* 2個のボール分だけ描画する。
+	*
+	* 演出中に通常の衝突・移動処理を行わない。
+	*/
+	if(s_bErase == TRUE)
+	{
+		if(GetPassTime(COMBO_INTERVAL_SE_TIME, &s_WaitTime) != 0u)
+		{
+			/*
+			* 合体演出終了
+			*/
+			s_bErase = FALSE;
+
+			/*
+			* 合体後は全ボールの移動判定を再開する。
+			* 停止中のボールも重力・転がり判定へ戻し、
+			* 下や横に空間がある場所へ優先して落ち着かせる。
+			*/
+			for(i = 0; i < BALL_MAX; i++)
+			{
+				if(g_stBall[i].bValidty != ball_exist)
+				{
+					continue;
+				}
+
+				p_stPCG = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);
+				if(p_stPCG != NULL)
+				{
+					p_stPCG->status = TRUE;
+				}
+			}
+
+			/* 次の発射を許可 */
+			g_bShot_OK = TRUE;
+
+			/*
+			* 次回のペア判定は先頭から行う。
+			*/
+			s_Resume = 0;
+			memset(s_bPairHit, 0, sizeof(s_bPairHit));
+		}
+		else
+		{
+			/*
+			* 演出中
+			*/
+			if(g_GameSpeed > 3)
+			{
+				T_Circle(
+					ef_x, ef_y,
+					e_w, e_h,
+					0xA5A5,
+					rand() % 15 + 1
+				);
+
+				T_Circle(
+					ef_x1, ef_y1,
+					e_w, e_h,
+					0xA5A5,
+					rand() % 15 + 1
+				);
+			}
+		}
+
+		/*
+		* 演出中・演出終了時ともに、
+		* このフレームは通常処理を行わない。
+		*/
+		return ret;
+	}
+	/*
+	 * ボール用PCGのポインタを先に取得する。
+	 * ペア判定の内側で PCG_Get_Info() を繰り返さない。
+	 * bSP_num はボールスロット初期化時に設定され、合体後も変わらない。
+	 */
+	s_BallActiveCount = 0;
+	for(k = 0; k < BALL_MAX; k++)
+	{
+		s_BallPCG[k] = NULL;
+		if(g_stBall[k].bValidty == ball_exist)
+		{
+			p_stPCG = PCG_Get_Info(SP_BALL_S_1 + g_stBall[k].bSP_num);
+			s_BallPCG[k] = p_stPCG;
+			if(p_stPCG != NULL)
+			{
+			s_BallActive[s_BallActiveCount++] = k;
+			}
+		}
+	}
+
+	/*
+	 * ボーダーラインは移動完了を待たず、毎フレーム更新する。
+	 * 初期配置や移動中のボールも直ちに反映する。
+	 */
+	line = 0xFF;
+	for(k = 0; k < s_BallActiveCount; k++)
+	{
+		i = s_BallActive[k];
+		p_stPCG = s_BallPCG[i];
+		if(p_stPCG == NULL)
+		{
+			continue;
+		}
+		y = p_stPCG->y >> PCG_LSB;
+		if(y < (uint16_t)line)
+		{
+			line = (int16_t)y;
+		}
+	}
+	if(line != g_bBoder_line)
+	{
+		g_bBoder_line = line;
+	}
+
+	/*
+	 * 合体候補を先に検索する。
+	 * 通常の物理処理は時間制限で途中終了するため、そちらに任せると
+	 * ボール番号の後ろ側にある合体候補の判定が何フレームも遅れる。
+	 * この先行判定では同じサイズ・同じ色のペアだけを調べる。
+	 */
+	for(ai = 0; ai < s_BallActiveCount - 1; ai++)
+	{
+		i = s_BallActive[ai];
+		p_stPCG = s_BallPCG[i];
+		if(p_stPCG == NULL)
+		{
+			continue;
+		}
+		list_num = g_stBall[i].bSize + 1;
+		x = p_stPCG->x >> PCG_LSB;
+		y = p_stPCG->y >> PCG_LSB;
+		width = Mmul16(p_stPCG->Pat_w);
+		height = Mmul16(p_stPCG->Pat_h);
+		xs = x + g_stST_PCG_LIST[list_num].hit_x;
+		ys = y + g_stST_PCG_LIST[list_num].hit_y;
+		xe = xs + g_stST_PCG_LIST[list_num].hit_width;
+		ye = ys + g_stST_PCG_LIST[list_num].hit_height;
+
+		for(aj = ai + 1; aj < s_BallActiveCount; aj++)
+		{
+			j = s_BallActive[aj];
+			if((g_stBall[i].bSize != g_stBall[j].bSize) ||
+			   (g_stBall[i].bStatus != g_stBall[j].bStatus))
+			{
+				continue;
+			}
+			p_stPCG_other = s_BallPCG[j];
+			if(p_stPCG_other == NULL)
+			{
+				continue;
+			}
+			x1 = p_stPCG_other->x >> PCG_LSB;
+			y1 = p_stPCG_other->y >> PCG_LSB;
+			list_num1 = g_stBall[j].bSize + 1;
+			xs1 = x1 + g_stST_PCG_LIST[list_num1].hit_x;
+			ys1 = y1 + g_stST_PCG_LIST[list_num1].hit_y;
+			xe1 = xs1 + g_stST_PCG_LIST[list_num1].hit_width;
+			ye1 = ys1 + g_stST_PCG_LIST[list_num1].hit_height;
+
+			bMergeHit = FALSE;
+			if((xs <= xe1) && (xe >= xs1) &&
+			   (ys <= (ye1 + BALL_MERGE_TOLERANCE)) &&
+			   ((ye + BALL_MERGE_TOLERANCE) >= ys1))
+			{
+				bMergeHit = TRUE;
+			}
+			else if((ys <= ye1) && (ye >= ys1) &&
+			        (xs <= (xe1 + BALL_MERGE_TOLERANCE)) &&
+			        ((xe + BALL_MERGE_TOLERANCE) >= xs1))
+			{
+				bMergeHit = TRUE;
+			}
+			if(bMergeHit == FALSE)
+			{
+				continue;
+			}
+
+			if((i == nBallCount) || (j == nBallCount))
+			{
+				g_bShot_OK = TRUE;
+			}
+			if(Ball_Combine(p_stPCG, i, p_stPCG_other, j) != 0)
+			{
+				ADPCM_Play(Mmin(S_Get_Combo() + 7 - 1, p_list_max - 1));
+				ef_x = x;
+				ef_y = y;
+				ef_x1 = x1;
+				ef_y1 = y1;
+				e_w = width;
+				e_h = height;
+				if(g_GameSpeed > 3)
+				{
+					T_Circle(ef_x, ef_y, e_w, e_h, 0xA5A5, rand()%15 + 1);
+					T_Circle(ef_x1, ef_y1, e_w, e_h, 0xA5A5, rand()%15 + 1);
+				}
+				s_bErase = TRUE;
+				s_Resume = 0;
+				memset(s_bPairHit, 0, sizeof(s_bPairHit));
+				return ret;
+			}
+		}
+	}
+
 	GetNowTime(&s_AbortTime);
 
 	/* 重なり抽出 */
-	for(i = s_Resume; i < BALL_MAX - 1; i++)
+//	for(i = s_Resume; i < BALL_MAX - 1; i++)
+	for(i = 0; i < BALL_MAX - 1; i++)
 	{
 		uint8_t bEraseTmp = FALSE;
 
@@ -1223,31 +1794,13 @@ static int8_t Ball_Check(int16_t nBallCount)
 			continue;
 		}
 
-		p_stPCG = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);	/* ボール */
+		p_stPCG = s_BallPCG[i];	/* キャッシュ済みボールPCG */
 		if(p_stPCG == NULL)
 		{
 			continue;
 		}
 		p_stPCG->update = TRUE;
 		
-		if(s_bErase == TRUE)	/* 消去中は座標やステータスを更新しない */
-		{
-			if(	GetPassTime(COMBO_INTERVAL_SE_TIME, &s_WaitTime) != 0u  )	/* 500ms経過 */
-			{
-				s_bErase = FALSE;
-				g_bShot_OK = TRUE;	/* 次の発射許可 */
-			}
-			else
-			{
-				if(g_GameSpeed > 3)
-				{
-					/* アニメーション */
-					T_Circle(ef_x, ef_y, e_w, e_h, 0xA5A5, rand()%15 + 1);
-					T_Circle(ef_x1, ef_y1, e_w, e_h, 0xA5A5, rand()%15 + 1);
-				}
-			}
-			continue;
-		}
 #if 1
 		if(s_Resume_old != s_Resume)
 		{
@@ -1284,10 +1837,12 @@ static int8_t Ball_Check(int16_t nBallCount)
 		width_h		= g_stST_PCG_LIST[list_num].hit_width;
 		height_h	= g_stST_PCG_LIST[list_num].hit_height;
 
-		xs = x + Mdiv2(g_stST_PCG_LIST[list_num].hit_x);
-		ys = y + Mdiv2(g_stST_PCG_LIST[list_num].hit_y);
-		xe = x + width - Mdiv2((x + width) - (x + g_stST_PCG_LIST[list_num].hit_x + width_h));
-		ye = y + height - Mdiv2((y + height) - (y + g_stST_PCG_LIST[list_num].hit_y + height_h));
+		/* 当たり判定領域を画像の基準座標から直接計算 */
+		xs = x + g_stST_PCG_LIST[list_num].hit_x;
+		ys = y + g_stST_PCG_LIST[list_num].hit_y;
+
+		xe = xs + width_h;
+		ye = ys + height_h;
 #else
 		xs = x;
 		ys = y;
@@ -1295,15 +1850,21 @@ static int8_t Ball_Check(int16_t nBallCount)
 		ye = y + height;
 #endif
 
-		for(j = i + 1; j < BALL_MAX; j++)
+		for(k = 0; k < s_BallActiveCount; k++)
 		{
+			j = s_BallActive[k];
+			if(j <= i)
+			{
+				continue;
+			}
+
 			bValid1 = g_stBall[j].bValidty;
 			if( bValid1 != ball_exist )		/* 存在するボール以外 */
 			{
 				continue;
 			}
 
-			p_stPCG_other = PCG_Get_Info(SP_BALL_S_1 + g_stBall[j].bSP_num);	/* 他のボール */
+			p_stPCG_other = s_BallPCG[j];	/* キャッシュ済み他ボールPCG */
 			if(p_stPCG_other == NULL)
 			{
 				continue;
@@ -1328,17 +1889,141 @@ static int8_t Ball_Check(int16_t nBallCount)
 			width1_h	= g_stST_PCG_LIST[list_num1].hit_width;
 			height1_h	= g_stST_PCG_LIST[list_num1].hit_height;
 
-			xs1 = x1 + Mdiv2(g_stST_PCG_LIST[list_num1].hit_x);
-			ys1 = y1 + Mdiv2(g_stST_PCG_LIST[list_num1].hit_y);
-			xe1 = x1 + width1 - Mdiv2((x1 + width1) - (x1 + g_stST_PCG_LIST[list_num1].hit_x + width1_h));
-			ye1 = y1 + height1 - Mdiv2((y1 + height1) - (y1 + g_stST_PCG_LIST[list_num1].hit_y + height1_h));
+			/* 相手側の当たり判定領域 */
+			xs1 = x1 + g_stST_PCG_LIST[list_num1].hit_x;
+			ys1 = y1 + g_stST_PCG_LIST[list_num1].hit_y;
+
+			xe1 = xs1 + width1_h;
+			ye1 = ys1 + height1_h;
 #else
 			xs1 = x1;
 			ys1 = y1;
 			xe1 = x1 + width1;
 			ye1 = y1 + height1;
 #endif
-			if( (xs <= xe1) && (xe >= xs1) && (ys <= ye1) && (ye >= ys1) )
+			/*
+			* 同色・同サイズのボールが接近している場合、
+			* 実際に重なる前でも合体判定を行う。
+			*
+			* 最大4ピクセルの分割移動で停止するため、
+			* その移動幅を接触判定の許容範囲とする。
+			*/
+			bNearMerge = FALSE;
+			bGap = FALSE;
+
+			if((g_stBall[i].bSize == g_stBall[j].bSize) &&
+			(g_stBall[i].bStatus == g_stBall[j].bStatus))
+			{
+				bNearMerge = TRUE;
+
+				/*
+				* X方向の接近判定
+				*/
+				if(xs > xe1)
+				{
+					bGap = TRUE;
+
+					if(((xs - xe1) > 4u) || (dx >= dx1))
+					{
+						bNearMerge = FALSE;
+					}
+				}
+				else if(xs1 > xe)
+				{
+					bGap = TRUE;
+
+					if(((xs1 - xe) > 4u) || (dx <= dx1))
+					{
+						bNearMerge = FALSE;
+					}
+				}
+
+				/*
+				* Y方向の接近判定
+				*/
+				if(ys > ye1)
+				{
+					bGap = TRUE;
+
+					if(((ys - ye1) > 4u) || (dy >= dy1))
+					{
+						bNearMerge = FALSE;
+					}
+				}
+				else if(ys1 > ye)
+				{
+					bGap = TRUE;
+
+					if(((ys1 - ye) > 4u) || (dy <= dy1))
+					{
+						bNearMerge = FALSE;
+					}
+				}
+
+				/*
+				* 実際に隙間がある場合だけ近接合体判定を有効にする。
+				*/
+				if(bGap == FALSE)
+				{
+					bNearMerge = FALSE;
+				}
+			}
+
+			/*
+			* 実際の矩形重なり判定
+			*/
+			bActualHit = FALSE;
+
+			if(((xs <= xe1) && (xe >= xs1) &&
+				(ys <= ye1) && (ye >= ys1)) ||
+				(bNearMerge == TRUE))
+			{
+				bActualHit = TRUE;
+			}
+
+			/*
+			* 合体判定
+			*
+			* 同じサイズ・同じステータスの場合だけ判定する。
+			*
+			* パターンA：
+			*   X方向で重なっており、Y方向の隙間が許容値以内
+			*
+			* パターンB：
+			*   Y方向で重なっており、X方向の隙間が許容値以内
+			*/
+			bMergeHit = FALSE;
+
+			if((g_stBall[i].bSize == g_stBall[j].bSize) &&
+			(g_stBall[i].bStatus == g_stBall[j].bStatus))
+			{
+				/*
+				* パターンA：X方向で重なり、Y方向が近い
+				*/
+				if((xs <= xe1) &&
+				(xe >= xs1) &&
+				(ys <= (ye1 + BALL_MERGE_TOLERANCE)) &&
+				((ye + BALL_MERGE_TOLERANCE) >= ys1))
+				{
+					bMergeHit = TRUE;
+				}
+				/*
+				* パターンB：Y方向で重なり、X方向が近い
+				*/
+				else if((ys <= ye1) &&
+						(ye >= ys1) &&
+						(xs <= (xe1 + BALL_MERGE_TOLERANCE)) &&
+						((xe + BALL_MERGE_TOLERANCE) >= xs1))
+				{
+					bMergeHit = TRUE;
+				}
+			}
+
+			/*
+			* 実際に衝突しているか、
+			* または合体可能な距離まで接近している場合
+			*/
+			if((bActualHit == TRUE) || (bMergeHit == TRUE))
 			{
 #ifdef DEBUG	/* デバッグコーナー */
 //				T_Box(xs, ys, xe, ye, 0xFFFF, T_RED2);
@@ -1377,28 +2062,307 @@ static int8_t Ball_Check(int16_t nBallCount)
 					}
 					s_bErase = TRUE;
 					bEraseTmp = TRUE;
+
+					/* 合体で新しいボールが生まれたため、有効リストを更新 */
+					s_BallActiveCount = 0;
+					for(k = 0; k < BALL_MAX; k++)
+					{
+						if(g_stBall[k].bValidty == ball_exist)
+						{
+							s_BallActive[s_BallActiveCount++] = k;
+						}
+					}
+
 					break;
 				}
 				else
 				{
-					/* ぶつかっただけ */
-					if(cx == cx1)
+					/*
+					* 合体しなかったボール同士の衝突
+					*
+					* 1. 重なり量を計算
+					* 2. 重なりが小さい方向へ分離
+					* 3. 接近中の場合のみ速度交換
+					*/
+
+					/* X方向の重なり */
+					min_x = (xs > xs1) ? xs : xs1;
+					max_x = (xe < xe1) ? xe : xe1;
+
+					/* Y方向の重なり */
+					min_y = (ys > ys1) ? ys : ys1;
+					max_y = (ye < ye1) ? ye : ye1;
+
+					overlap_x = 0;
+					overlap_y = 0;
+
+					if(max_x > min_x)
 					{
-						/* 何もしない */
+						overlap_x = max_x - min_x;
 					}
-					else if(cx < cx1)
+
+					if(max_y > min_y)
 					{
-						if((p_stPCG->dx == 0) && (p_stPCG->dy > Y_ACC2))
-						{
-							p_stPCG->dx -= X_ACC;
-						}
+						overlap_y = max_y - min_y;
 					}
-					else
+
+					/*
+					* 実際に重なっている場合だけ処理
+					*/
+					if((overlap_x != 0u) && (overlap_y != 0u))
 					{
-						if((p_stPCG->dx == 0) && (p_stPCG->dy > Y_ACC2))
+						/*
+						* 古い位置のAREAを消去
+						*/
+						Ball_mark_area(p_stPCG, -1, list_num);
+						Ball_mark_area(p_stPCG_other, -1, list_num1);
+
+						/*
+						* ボール同士のX方向反発
+						*
+						* 同サイズ：
+						*   両方を反発させる。
+						*
+						* 自分が小さい：
+						*   自分だけ反発させる。
+						*
+						* 相手が小さい：
+						*   相手だけ反発させる。
+						*/
+						if(cx <= cx1)
 						{
-							p_stPCG->dx += X_ACC;
+							/*
+							* 自分が左、相手が右
+							*/
+
+							if(g_stBall[i].bSize <= g_stBall[j].bSize)
+							{
+								/* 自分が小さい、または同サイズ */
+								p_stPCG->dx = (int16_t)(-X_ACC2);
+							}
+
+							if(g_stBall[j].bSize <= g_stBall[i].bSize)
+							{
+								/* 相手が小さい、または同サイズ */
+								p_stPCG_other->dx = X_ACC2;
+							}
 						}
+						else
+						{
+							/*
+							* 自分が右、相手が左
+							*/
+
+							if(g_stBall[i].bSize <= g_stBall[j].bSize)
+							{
+								/* 自分が小さい、または同サイズ */
+								p_stPCG->dx = X_ACC2;
+							}
+
+							if(g_stBall[j].bSize <= g_stBall[i].bSize)
+							{
+								/* 相手が小さい、または同サイズ */
+								p_stPCG_other->dx = (int16_t)(-X_ACC2);
+							}
+						}
+
+						/*
+						* X方向の重なりが小さい場合は左右へ分離
+						*/
+						if(overlap_x <= overlap_y)
+						{
+							push_i = overlap_x / 2;
+							push_j = overlap_x - push_i;
+
+							if(cx <= cx1)
+							{
+								/* iが左、jが右 */
+
+								x = p_stPCG->x >> PCG_LSB;
+								x1 = p_stPCG_other->x >> PCG_LSB;
+
+								if(x >= push_i)
+								{
+									x -= push_i;
+								}
+
+								x1 += push_j;
+
+								/* 左端制限 */
+								if(x < X_POS_MIN)
+								{
+									x = X_POS_MIN;
+								}
+
+								/* 右端制限 */
+								if(x1 > X_POS_MAX - width1)
+								{
+									x1 = X_POS_MAX - width1;
+								}
+
+								p_stPCG->x = x << PCG_LSB;
+								p_stPCG_other->x = x1 << PCG_LSB;
+#if 0
+								/*
+								* 接近している場合のみ速度交換
+								*/
+								if(p_stPCG->dx > p_stPCG_other->dx)
+								{
+									vel_i = p_stPCG->dx;
+									vel_j = p_stPCG_other->dx;
+
+									p_stPCG->dx = (int16_t)((vel_i * 5L + vel_j * 3L) / 8L);
+									p_stPCG_other->dx = (int16_t)((vel_i * 3L + vel_j * 5L) / 8L);
+								}
+#endif
+							}
+							else
+							{
+								/* iが右、jが左 */
+
+								x = p_stPCG->x >> PCG_LSB;
+								x1 = p_stPCG_other->x >> PCG_LSB;
+
+								x += push_i;
+
+								if(x1 >= push_j)
+								{
+									x1 -= push_j;
+								}
+
+								/* 左端制限 */
+								if(x1 < X_POS_MIN)
+								{
+									x1 = X_POS_MIN;
+								}
+
+								/* 右端制限 */
+								if(x > X_POS_MAX - width)
+								{
+									x = X_POS_MAX - width;
+								}
+
+								p_stPCG->x = x << PCG_LSB;
+								p_stPCG_other->x = x1 << PCG_LSB;
+
+#if 0
+								/*
+								* 接近している場合のみ速度交換
+								*/
+								if(p_stPCG->dx < p_stPCG_other->dx)
+								{
+									vel_i = p_stPCG->dx;
+									vel_j = p_stPCG_other->dx;
+
+									p_stPCG->dx = (int16_t)((vel_i * 5L + vel_j * 3L) / 8L);
+									p_stPCG_other->dx = (int16_t)((vel_i * 3L + vel_j * 5L) / 8L);
+								}
+#endif
+							}
+						}
+						else
+						{
+							/*
+							* Y方向の重なりが小さい場合は上下へ分離
+							*/
+							push_i = overlap_y / 2;
+							push_j = overlap_y - push_i;
+
+							if(cy <= cy1)
+							{
+								/* iが上、jが下 */
+
+								y = p_stPCG->y >> PCG_LSB;
+								y1 = p_stPCG_other->y >> PCG_LSB;
+
+								y1 += push_j;
+
+								/* 天井制限 */
+								if(y >= push_i)
+								{
+									y -= push_i;
+								}
+								else
+								{
+									y = 0;
+								}
+								/* 底面制限 */
+								if(y1 > (g_TB_GameLevel[g_nGameLevel] - height1))
+								{
+									y1 = g_TB_GameLevel[g_nGameLevel] - height1;
+								}
+								p_stPCG->y = y << PCG_LSB;
+								p_stPCG_other->y = y1 << PCG_LSB;
+
+								/*
+								* 接近している場合のみ速度交換
+								*/
+								if(p_stPCG->dy > p_stPCG_other->dy)
+								{
+									vel_i = p_stPCG->dy;
+									vel_j = p_stPCG_other->dy;
+
+									p_stPCG->dy = (int16_t)((vel_i * 5L + vel_j * 3L) / 8L);
+									p_stPCG_other->dy = (int16_t)((vel_i * 3L + vel_j * 5L) / 8L);
+								}
+							}
+							else
+							{
+								/* iが下、jが上 */
+
+								y = p_stPCG->y >> PCG_LSB;
+								y1 = p_stPCG_other->y >> PCG_LSB;
+
+								y += push_i;
+
+								/* 天井制限 */
+								if(y1 >= push_j)
+								{
+									y1 -= push_j;
+								}
+								else
+								{
+									y1 = 0;
+								}
+								
+								/* 底面制限 */
+								if(y > g_TB_GameLevel[g_nGameLevel] - height)
+								{
+									y = g_TB_GameLevel[g_nGameLevel] - height;
+								}
+
+								p_stPCG->y = y << PCG_LSB;
+								p_stPCG_other->y = y1 << PCG_LSB;
+
+								/*
+								* 接近している場合のみ速度交換
+								*/
+								if(p_stPCG->dy < p_stPCG_other->dy)
+								{
+									vel_i = p_stPCG->dy;
+									vel_j = p_stPCG_other->dy;
+
+									p_stPCG->dy = (int16_t)((vel_i * 5L + vel_j * 3L) / 8L);
+									p_stPCG_other->dy = (int16_t)((vel_i * 3L + vel_j * 5L) / 8L);
+								}
+							}
+						}
+
+						/*
+						* 新しい位置をAREAへ登録
+						*/
+						Ball_mark_area(p_stPCG, 1, list_num);
+						Ball_mark_area(p_stPCG_other, 1, list_num1);
+
+						p_stPCG->update = TRUE;
+						p_stPCG_other->update = TRUE;
+
+						/* 衝突した2個は、このフレームでは移動させない */
+						s_bPairHit[i] = TRUE;
+						s_bPairHit[j] = TRUE;
+
+						/* 座標が変わったので、このボールの相手判定を終了 */
+						break;
 					}
 				}
 			}
@@ -1407,7 +2371,19 @@ static int8_t Ball_Check(int16_t nBallCount)
 				/* 何もしない */
 			}
 		}
-
+		
+		/*
+		* 再開位置より前のボールは、
+		* ペア判定だけ行い、移動処理は行わない。
+		*
+		* これにより、前の番号のボールとの
+		* 合体判定漏れを防ぐ。
+		*/
+		if(i < s_Resume_old)
+		{
+			continue;
+		}
+		
 		if(bEraseTmp == TRUE)
 		{
 			break;	/* 連鎖感を出す */
@@ -1440,20 +2416,20 @@ static int8_t Ball_Check(int16_t nBallCount)
 		}
 		else
 		{
-		    Ball_mark_area(p_stPCG, -1, list_num); // 古い位置をクリア
+			if(s_bPairHit[i] == FALSE)
+			{
+				Ball_mark_area(p_stPCG, -1, list_num);
 
-			if(Ball_Point_Update(p_stPCG, list_num) == FALSE)	/* 移動済み、２回ヒット、底 */
-			{
-				if((nBallCount == i) || (nBallCount == -1))		/* 有効化したボール */
+				if(Ball_Point_Update(p_stPCG, list_num) == FALSE)
 				{
-					g_bShot_OK = TRUE;	/* 次の発射許可 */
+					if((nBallCount == i) || (nBallCount == -1))
+					{
+						g_bShot_OK = TRUE;
+					}
 				}
+
+				Ball_mark_area(p_stPCG, 1, list_num);
 			}
-			else
-			{
-			}
-			
-			Ball_mark_area(p_stPCG, 1, list_num); // 新しい位置をマーク
 
 #ifdef DEBUG	/* デバッグコーナー */
 			if( (g_uDebugNum & Bit_1) != 0u )	/* 移動中SP */
@@ -1486,6 +2462,22 @@ static int8_t Ball_Check(int16_t nBallCount)
 		s_Resume = i;	/* 完了できた処理 */
 	}
 
+	/*
+	 * 全ボールの走査が完了した場合は、
+	 * 次回の衝突判定を先頭から開始する。
+	 *
+	 * 無効ボールなどの continue によって
+	 * s_Resume が更新されない場合があるため、
+	 * ループ完了時には明示的に初期化する。
+	 *
+	 * タイムアウトや合体による break の場合は
+	 * i が BALL_MAX - 1 未満なので、再開位置を維持する。
+	 */
+	if(i >= BALL_MAX - 1)
+	{
+		s_Resume = 0;
+	}
+
 	if(bNoMoreMove == TRUE)
 	{
 #ifdef DEBUG	/* デバッグコーナー */
@@ -1498,7 +2490,7 @@ static int8_t Ball_Check(int16_t nBallCount)
 #endif
 		for (i = 0; i < BALL_MAX; i++)
 		{
-			p_stPCG = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);	/* ボール */
+			p_stPCG = s_BallPCG[i];	/* キャッシュ済みボールPCG */
 			if(p_stPCG == NULL)
 			{
 				continue;
@@ -1529,30 +2521,9 @@ static int8_t Ball_Check(int16_t nBallCount)
 
 		s_Resume = 0;	/* 完了 */
 
-		if(g_bBoder_line < Y_POS_BD)
-		{
-			g_bBoder_count = Minc(g_bBoder_count, 1);
-		}
-		else if(g_bBoder_line >= Y_POS_BD + 64)
-		{
-			g_bBoder_count = Mdec(g_bBoder_count, 1);
-		}
-		else
-		{
-			/* 保持 */
-		}
-		
-		if(S_IsUpdate_Combo() != 0)
-		{
-			if(S_Get_Combo() >= COMBO_RECOVER_COUNT)
-			{
-				g_bBoder_count = Mdec(g_bBoder_count, S_Get_Combo());
-			}
-		}
-
 		ret = TRUE;
 	}
-	else
+//	else
 	{
 #ifdef DEBUG	/* デバッグコーナー */
 		if( (g_uDebugNum & Bit_0) != 0u )	/* ステータス */
@@ -1562,6 +2533,14 @@ static int8_t Ball_Check(int16_t nBallCount)
 			BG_TextPut(sBuf, 0, 48);	/* デバッグ表示 */
 		}
 #endif
+	}
+
+	if(S_IsUpdate_Combo() != 0)
+	{
+		if(S_Get_Combo() >= COMBO_RECOVER_COUNT)
+		{
+			g_bBoder_count = Mdec(g_bBoder_count, S_Get_Combo());
+		}
 	}
 
 #ifdef DEBUG	/* デバッグコーナー */
@@ -1585,7 +2564,28 @@ static int8_t Ball_Check(int16_t nBallCount)
 #endif
 	return ret;
 }
-
+/*===========================================================================================*/
+/* 関数名	：	*/
+/* 引数		：	*/
+/* 戻り値	：	*/
+/*-------------------------------------------------------------------------------------------*/
+/* 機能		：	*/
+/*===========================================================================================*/
+static void Ball_Boder_Chk()
+{
+	if(g_bBoder_line < Y_POS_BD)
+	{
+		g_bBoder_count = Minc(g_bBoder_count, 1);
+	}
+	else if(g_bBoder_line >= Y_POS_BD + 64)
+	{
+		g_bBoder_count = Mdec(g_bBoder_count, 1);
+	}
+	else
+	{
+		/* 保持 */
+	}
+}
 /*===========================================================================================*/
 /* 関数名	：	*/
 /* 引数		：	*/
@@ -1600,8 +2600,14 @@ static void Ball_Move(int16_t *nNum)
 	static int16_t s_bFlag = FALSE;
 	static int16_t s_nNum_old = -1;
 	static int16_t s_nNext_old = -1;
-	static uint32_t s_TimeStamp;
+	/* 前回のボール情報を保持 */
+	static int16_t s_bStatus_now_old = -1;
+	static int16_t s_bSize_now_old = -1;
+	static int16_t s_bStatus_next_old = -1;
+	static int16_t s_bSize_next_old = -1;
 
+	static uint32_t s_TimeStamp;
+	
 	ST_PCG	*p_stPCG_ship = {NULL};
 	ST_PCG	*p_stPCG_ball = {NULL};
 	ST_PCG	*p_stPCG_next = {NULL};
@@ -1616,27 +2622,71 @@ static void Ball_Move(int16_t *nNum)
 			break;
 		}
 	}
+	/*
+	* 発射待ちボールが見つからない場合は、
+	* ball_next または未使用領域から再確保する。
+	*/
+	if(i >= g_Ball_Table[1])
+	{
+		for(i = 0; i < g_Ball_Table[1]; i++)
+		{
+			if(g_stBall[i].bValidty == ball_next)
+			{
+				break;
+			}
+		}
 
-	if(s_nNum_old != i)
+		if(i >= g_Ball_Table[1])
+		{
+			for(i = 0; i < g_Ball_Table[1]; i++)
+			{
+				if(g_stBall[i].bValidty == ball_lost)
+				{
+					break;
+				}
+			}
+		}
+
+		if(i >= g_Ball_Table[1])
+		{
+			/* 発射待ちボールを確保できない */
+			return;
+		}
+
+		g_stBall[i].bValidty = ball_now;
+
+		/* 番号が変わったので、表示情報を再設定させる */
+		s_nNum_old = -1;
+	}
+	
+	if( (s_nNum_old != i) ||
+		(s_bStatus_now_old != g_stBall[i].bStatus) ||
+		(s_bSize_now_old != g_stBall[i].bSize) )
 	{
 		s_nNum_old = i;
-		p_stPCG_ball = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num );		/* ボール */
+		s_bStatus_now_old = g_stBall[i].bStatus;
+		s_bSize_now_old = g_stBall[i].bSize;
+
+		p_stPCG_ball = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);
 		if(p_stPCG_ball != NULL)
 		{
-			k = Mmin(g_stBall[i].bSize, 3) + 1;	/* 最大値＋１ */
+			k = Mmin(g_stBall[i].bSize, 3) + 1;
 			pal = Mmul256(g_stST_PCG_LIST[k].Pal);
-			for(k=0; k < p_stPCG_ball->Pat_DataMax; k++)
+
+			for(k = 0; k < p_stPCG_ball->Pat_DataMax; k++)
 			{
 				*(p_stPCG_ball->pPatCodeTbl + k) &= 0xF0FF;
-				*(p_stPCG_ball->pPatCodeTbl + k) |= (pal + Mmul256(g_Ball_Color[g_stBall[i].bStatus]));	/* カラーテーブルをリセット */
+				*(p_stPCG_ball->pPatCodeTbl + k) |=
+					(pal + Mmul256(g_Ball_Color[g_stBall[i].bStatus]));
 			}
 		}
 	}
 	else
 	{
 		i = s_nNum_old;
-		p_stPCG_ball = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num );		/* ボール */
+		p_stPCG_ball = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);
 	}
+
 	g_index_now = i;	/* 発射予定ボール */
 	g_stBall[i].bValidty = ball_now;
 
@@ -1652,25 +2702,32 @@ static void Ball_Move(int16_t *nNum)
 		}
 	}
 
-	if(s_nNext_old != j)
+	if( (s_nNext_old != j) ||
+   		(s_bStatus_next_old != g_stBall[j].bStatus) ||
+		(s_bSize_next_old != g_stBall[j].bSize) )
 	{
 		s_nNext_old = j;
-		p_stPCG_next = PCG_Get_Info(SP_BALL_S_1 + g_stBall[j].bSP_num );		/* ボール */
+		s_bStatus_next_old = g_stBall[j].bStatus;
+		s_bSize_next_old = g_stBall[j].bSize;
+
+		p_stPCG_next = PCG_Get_Info(SP_BALL_S_1 + g_stBall[j].bSP_num);
 		if(p_stPCG_next != NULL)
 		{
-			k = Mmin(g_stBall[j].bSize, 3) + 1;	/* 最大値＋１ */
+			k = Mmin(g_stBall[j].bSize, 3) + 1;
 			pal = Mmul256(g_stST_PCG_LIST[k].Pal);
-			for(k=0; k < p_stPCG_next->Pat_DataMax; k++)
+
+			for(k = 0; k < p_stPCG_next->Pat_DataMax; k++)
 			{
 				*(p_stPCG_next->pPatCodeTbl + k) &= 0xF0FF;
-				*(p_stPCG_next->pPatCodeTbl + k) |= (pal + Mmul256(g_Ball_Color[g_stBall[j].bStatus]));	/* カラーテーブルをリセット */
+				*(p_stPCG_next->pPatCodeTbl + k) |=
+					(pal + Mmul256(g_Ball_Color[g_stBall[j].bStatus]));
 			}
 		}
 	}
 	else
 	{
 		j = s_nNext_old;
-		p_stPCG_next = PCG_Get_Info(SP_BALL_S_1 + g_stBall[j].bSP_num );		/* ボール */
+		p_stPCG_next = PCG_Get_Info(SP_BALL_S_1 + g_stBall[j].bSP_num);
 	}
 	g_index_next = j;	/* 次のボールの番号設定 */
 	g_stBall[j].bValidty = ball_next;	/* 次 */
@@ -1710,11 +2767,20 @@ static void Ball_Move(int16_t *nNum)
 
 					if(	g_stBall[i].bValidty == ball_now )	/* 発射予定ボール */
 					{
-						g_stBall[i].bValidty = ball_exist;	/* 存在するボール */
+						g_stBall[i].bValidty = ball_exist;  /* 存在するボール */
 
-						g_stBall[j].bValidty = ball_now;	/* 発射ボール */
+						/*
+						* 投下位置に既存ボールがある場合、
+						* 空き位置まで上方向へ移動する。
+						*/
+						if(p_stPCG_ball != NULL)
+						{
+							Ball_ResolveDropOverlap(i, p_stPCG_ball);
+						}
 
-						*nNum = i;			/* 現在のボール番号設定 */
+						g_stBall[j].bValidty = ball_now;	/* 次の発射ボール */
+
+						*nNum = i;						  /* 現在のボール番号設定 */
 
 						if(p_stPCG_ball != NULL)
 						{
@@ -1815,13 +2881,17 @@ static void Ball_Move(int16_t *nNum)
 		}
 		p_stPCG_ship->update	= TRUE;
 
-		if(p_stPCG_ball != NULL)
+		/*
+		 * 発射待ちのボールだけを自機の位置に追従させる。
+		 * 発射済み（ball_exist）のボールは座標を変更しない。
+		 */
+		if((p_stPCG_ball != NULL) &&
+		   (g_stBall[i].bValidty == ball_now))
 		{
-//			p_stPCG_ball->dx = 0;
-//			p_stPCG_ball->dy = 0;
 			p_stPCG_ball->x = p_stPCG_ship->x;
-			p_stPCG_ball->y = p_stPCG_ship->y + (Mmul16(p_stPCG_ship->Pat_h) << PCG_LSB);
-			p_stPCG_ball->update	= TRUE;
+			p_stPCG_ball->y = p_stPCG_ship->y +
+							  (Mmul16(p_stPCG_ship->Pat_h) << PCG_LSB);
+			p_stPCG_ball->update = TRUE;
 		}
 	}
 }
@@ -2090,8 +3160,8 @@ static void Ball_input(void)
 		p_stPCG = PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);	/* ball */
 		if(p_stPCG != NULL)
 		{
-			p_stPCG->x = dat[k][3]; 
-			p_stPCG->y = dat[k][4]; 
+			p_stPCG->x = (dat[k][3] >> 8) << PCG_LSB; 
+			p_stPCG->y = (dat[k][4] >> 8) << PCG_LSB; 
 			p_stPCG->update	= TRUE;
 			p_stPCG->status = TRUE;
 
@@ -2138,14 +3208,269 @@ static void Ball_Output(void)
 						g_stBall[i].bSP_num,
 						g_stBall[i].bSize,
 						g_stBall[i].bStatus,
-						p_stPCG->x,
-						p_stPCG->y);
+						(p_stPCG->x >> PCG_LSB) << 8,
+						(p_stPCG->y >> PCG_LSB) << 8
+				);
 			}
 		}
 	}
 
 	/* ファイルを閉じる */
 	fclose (fp);
+}
+
+/*===========================================================================================*/
+/* 関数名   ：Ball_ResolveDropOverlap														*/
+/* 機能	 ：投下直後のボールが既存ボールと重なっている場合、空き位置まで上へ移動する	   */
+/*===========================================================================================*/
+static void Ball_ResolveDropOverlap(int16_t ball_index, ST_PCG *p_stPCG)
+{
+	int16_t i;
+	int16_t list_num;
+	int16_t list_num1;
+
+	uint16_t x;
+//  uint16_t y;
+	uint16_t try_y;
+
+	uint16_t left;
+	uint16_t right;
+	uint16_t top;
+	uint16_t bottom;
+
+	uint16_t left1;
+	uint16_t right1;
+	uint16_t top1;
+	uint16_t bottom1;
+
+	uint16_t border_y;
+
+	uint8_t bHit;
+
+	ST_PCG *p_stPCG_other;
+
+	if(p_stPCG == NULL)
+	{
+		return;
+	}
+
+	list_num = g_stBall[ball_index].bSize + 1;
+
+	x = p_stPCG->x >> PCG_LSB;
+	try_y = p_stPCG->y >> PCG_LSB;
+
+	border_y = g_bBoder_line;
+
+	/*
+	 * 現在位置から上方向へ、空き位置を探す。
+	 */
+	for(;;)
+	{
+		left = x + g_stST_PCG_LIST[list_num].hit_x;
+		right = left + g_stST_PCG_LIST[list_num].hit_width;
+
+		top = try_y + g_stST_PCG_LIST[list_num].hit_y;
+		bottom = top + g_stST_PCG_LIST[list_num].hit_height;
+
+		bHit = FALSE;
+
+		/*
+		 * 既に存在するボールとの衝突を確認する。
+		 */
+		for(i = 0; i < BALL_MAX; i++)
+		{
+			if(i == ball_index)
+			{
+				continue;
+			}
+
+			if(g_stBall[i].bValidty != ball_exist)
+			{
+				continue;
+			}
+
+			p_stPCG_other =
+				PCG_Get_Info(SP_BALL_S_1 + g_stBall[i].bSP_num);
+
+			if(p_stPCG_other == NULL)
+			{
+				continue;
+			}
+
+			list_num1 = g_stBall[i].bSize + 1;
+
+			left1 = (p_stPCG_other->x >> PCG_LSB)
+				  + g_stST_PCG_LIST[list_num1].hit_x;
+
+			right1 = left1
+				   + g_stST_PCG_LIST[list_num1].hit_width;
+
+			top1 = (p_stPCG_other->y >> PCG_LSB)
+				 + g_stST_PCG_LIST[list_num1].hit_y;
+
+			bottom1 = top1
+					+ g_stST_PCG_LIST[list_num1].hit_height;
+
+			/*
+			 * ボーダーラインより上の領域は空き空間として扱う。
+			 *
+			 * 両方の当たり判定領域をボーダーラインで切り取る。
+			 */
+			if(bottom <= border_y)
+			{
+				continue;
+			}
+
+			if(bottom1 <= border_y)
+			{
+				continue;
+			}
+
+			if(top < border_y)
+			{
+				top = border_y;
+			}
+
+			if(top1 < border_y)
+			{
+				top1 = border_y;
+			}
+
+			/*
+			 * 矩形同士の重なり判定。
+			 */
+			if((left < right1) &&
+			   (right > left1) &&
+			   (top < bottom1) &&
+			   (bottom > top1))
+			{
+				bHit = TRUE;
+				break;
+			}
+		}
+
+		/*
+		 * 空いていれば、この位置で確定する。
+		 */
+		if(bHit == FALSE)
+		{
+			break;
+		}
+
+		/*
+		 * これ以上上へ移動できない場合。
+		 */
+		if(try_y == 0)
+		{
+			break;
+		}
+
+		/*
+		 * 1ピクセル上へ移動して再判定。
+		 */
+		try_y--;
+	}
+
+	/*
+	 * 確定した位置を反映する。
+	 */
+	p_stPCG->y = try_y << PCG_LSB;
+	p_stPCG->update = TRUE;
+
+	/*
+	 * AREAにも登録する。
+	 *
+	 * Ball_Check() 側で自分の領域を一度消去してから
+	 * 移動判定するため、ここで登録しておく必要がある。
+	 */
+	Ball_mark_area(p_stPCG, 1, list_num);
+}
+
+/*===========================================================================================*/
+/* 関数名   ：Ball_GetRollDirection														  */
+/* 引数	 ：ball_x, ball_y  ボールの座標												   */
+/*			list_num	   ボールのサイズ情報											  */
+/* 戻り値   ：-1 = 左へ転がる、1 = 右へ転がる、0 = 安定									  */
+/*-------------------------------------------------------------------------------------------*/
+/* 機能	 ：ボール底面の支持状態を調べ、バランスが崩れる方向を判定する					 */
+/*===========================================================================================*/
+static int8_t Ball_GetRollDirection(uint16_t ball_x, uint16_t ball_y,
+									uint8_t list_num)
+{
+	uint16_t left;
+	uint16_t right;
+	uint16_t center;
+	uint16_t support_y;
+	uint16_t x;
+
+	uint16_t support_left;
+	uint16_t support_right;
+
+	left = ball_x + g_stST_PCG_LIST[list_num].hit_x;
+	right = left + g_stST_PCG_LIST[list_num].hit_width;
+
+	support_y = ball_y
+			  + g_stST_PCG_LIST[list_num].hit_y
+			  + g_stST_PCG_LIST[list_num].hit_height;
+
+	if((support_y >= 256u) || (left >= 256u))
+	{
+		return 0;
+	}
+
+	if(right > 256u)
+	{
+		right = 256u;
+	}
+
+	center = left + ((right - left) / 2u);
+
+	support_left = 0;
+	support_right = 0;
+
+	/*
+	 * ボール底面の支持状態を確認する。
+	 *
+	 * 左半分と右半分のどちらに、
+	 * 下のボールが存在するかを調べる。
+	 */
+	for(x = left; x < right; x++)
+	{
+		if(g_bAREA[support_y][x] != 0u)
+		{
+			if(x < center)
+			{
+				support_left++;
+			}
+			else
+			{
+				support_right++;
+			}
+		}
+	}
+
+	/*
+	 * 左側だけで支えられている場合は、
+	 * 右側へ転がる。
+	 */
+	if(support_left > (support_right * 2u))
+	{
+		return 1;
+	}
+
+	/*
+	 * 右側だけで支えられている場合は、
+	 * 左側へ転がる。
+	 */
+	if(support_right > (support_left * 2u))
+	{
+		return -1;
+	}
+
+	/*
+	 * 左右の支持状態がほぼ同じなら安定。
+	 */
+	return 0;
 }
 
 /*===========================================================================================*/
@@ -2348,14 +3673,14 @@ int16_t main_Task(void)
 					g_Rand_Table32[i] = Mmax((rand() % 32), 16);	/* 乱数テーブル */
 				}
 
-				BG_put_Clr(0, 0, 0, 512, 512);	/* BG0 クリア */
-				BG_put_Clr(1, 0, 0, 512, 512);	/* BG1 クリア */
+				BG_put_Clr(BG_P1, 0, 0, 512, 512);	/* BG1 クリア */
 				sprintf(sPath, "%s\\sp\\map.csv", Get_DataList_Path());
 				BG_TEXT_SET(sPath, BG_P1, BG_MAP_PAL, 256,   0);	/* マップデータによるＢＧの配置 */
-				BG_put_Clr(1, 256 + X_POS_MIN-2, Y_POS_MAX, 256 + X_POS_MAX+2, g_TB_GameLevel[0]);
+				BG_put_Clr(BG_P1, 256 + X_POS_MIN-2, Y_POS_MAX, 256 + X_POS_MAX+2, g_TB_GameLevel[0]);
 				BG_TEXT_SET(sPath, BG_P1, BG_MAP_PAL,   0, 256);	/* マップデータによるＢＧの配置 */
-				BG_put_Clr(1, X_POS_MIN-2, 256 + Y_POS_MAX, X_POS_MAX+2, 256 + g_TB_GameLevel[1]);
+				BG_put_Clr(BG_P1, X_POS_MIN-2, 256 + Y_POS_MAX, X_POS_MAX+2, 256 + g_TB_GameLevel[1]);
 				BG_TEXT_SET(sPath, BG_P1, BG_MAP_PAL, 256, 256);	/* マップデータによるＢＧの配置 */
+				BG_put_Clr(BG_P0, 0, 0, 512, 512);	/* BG0 クリア */
 
 				SetTaskInfo(SCENE_TITLE_S);	/* シーン(開始処理)へ設定 */
 				break;
@@ -2368,7 +3693,7 @@ int16_t main_Task(void)
 
 				G_VIDEO_PRI(2);	/* TX>GR>SP */
 
-			    PCG_VIEW(0);        /* SP OFF */
+				PCG_VIEW(0);		/* SP OFF */
 				
 				G_CLR();		/* グラフィッククリア */
 				
@@ -2504,7 +3829,7 @@ int16_t main_Task(void)
 				Ball_InitALL();	/* ボールの全初期化 */
 
 				G_VIDEO_PRI(2);	/* TX>GR>SP */
-			    PCG_VIEW(1);    /* SP ON */
+				PCG_VIEW(1);	/* SP ON */
 				BG_ON(0);
 				BG_ON(1);
 
@@ -2680,7 +4005,6 @@ int16_t main_Task(void)
 #endif
 				/* ゲーム内部の初期化 */
 				g_bBoder_line = 0xFF;
-				g_bBoder_count = 0;
 				g_ubGameClear = FALSE;
 				g_nGameClearCount = 0;
 				
@@ -2690,7 +4014,21 @@ int16_t main_Task(void)
 
 				S_Init_Score();	/* スコア初期化 */
 				
-				SetTaskInfo(SCENE_GAME1_S);	/* シーン(開始処理)へ設定 */
+				switch(g_nGameDifflevel)	/* ゲームレベルでスタートシーン変更 */
+				{
+					case 0:
+						SetTaskInfo(SCENE_GAME1_S);	/* シーン(開始処理)へ設定 */
+						g_bBoder_count = 0;
+						break;
+					case 1:
+						SetTaskInfo(SCENE_GAME2_S);	/* シーン(開始処理)へ設定 */
+						g_bBoder_count = 16;
+						break;
+					default:
+						SetTaskInfo(SCENE_GAME1_S);	/* シーン(開始処理)へ設定 */
+						g_bBoder_count = 0;
+						break;
+				}
 				break;
 			}
 			case SCENE_GAME1_S:
@@ -2971,7 +4309,7 @@ int16_t main_Task(void)
 			{
 				if(rank >= 0)
 				{
-					if(S_Score_Name_Main(GetInput(), rank) >= 3)	/* スコアネーム入力 */
+					if(S_Score_Name_Main(rank) >= 3)	/* スコアネーム入力 */
 					{
 						SetTaskInfo(SCENE_HI_SCORE_E);	/* ハイスコアランキングシーン(終了処理)へ設定 */
 					}
@@ -3009,7 +4347,7 @@ int16_t main_Task(void)
 				BG_Scroll(1, 0, 0);	/* BG1 何もなしエリア */
 //				BG_OFF(0);
 //				BG_OFF(1);
-			    PCG_VIEW(0);        /* SP OFF */
+				PCG_VIEW(0);		/* SP OFF */
 
 				if(g_ubDemoPlay == FALSE)	/* デモ以外 */
 				{
@@ -3193,6 +4531,9 @@ static void App_Init(void)
 	puts("App_Init FileList");
 	Init_FileList_Load();	/* リストファイルの読み込み */
 
+	puts("App_Init PCG_DATA_LOAD");
+	PCG_DATA_LOAD();	/* スプライトのデータ読み込み */
+
 	puts("App_Init Music");
 	/* 音楽 */
 	Init_Music();	/* 初期化(スーパーバイザーモードより前)	*/
@@ -3247,9 +4588,8 @@ static void App_Init(void)
 #endif
 
 	/* スプライト／ＢＧ */
-	PCG_INIT();			/* スプライト／ＢＧの初期化 */
-	PCG_DATA_LOAD();	/* スプライトのデータ読み込み */
-    PCG_VIEW(1);        /* SP ON / BG0 OFF / BG1 OFF */
+	PCG_INIT(PCG_NUM_MAX);	/* スプライト／ＢＧの初期化 */
+	PCG_VIEW(0);		/* SP OFF / BG0 OFF / BG1 OFF */
 	PCG_INIT_CHAR();	/* スプライト＆ＢＧ定義セット */
 #ifdef DEBUG	/* デバッグコーナー */
 	puts("App_Init スプライト／ＢＧ");
@@ -3524,10 +4864,10 @@ void App_TimerProc( void )
 	TaskManage();
 	GetTaskInfo(&stTask);	/* タスク取得 */
 	/* ↓↓↓ この間に処理を書く ↓↓↓ */
-#if 0
+#if 1
 	if(stTask.b96ms == TRUE)	/* 96ms周期 */
 	{
-#ifdef DEBUG	/* デバッグコーナー */
+#ifdef FPS_MONI	/* デバッグコーナー */
 		int8_t	sBuf[8];
 #endif
 		switch(stTask.bScene)
@@ -3535,6 +4875,8 @@ void App_TimerProc( void )
 			case SCENE_GAME1:
 			case SCENE_GAME2:
 			{
+				Ball_Boder_Chk();	/* 境界線の判定 */
+
 #ifdef FPS_MONI	/* デバッグコーナー */
 				memset(sBuf, 0, sizeof(sBuf));
 				sprintf(sBuf, "%3d", g_bFPS_PH);

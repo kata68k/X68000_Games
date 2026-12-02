@@ -4,15 +4,20 @@
 #include <usr_define.h>
 #include <stdio.h>
 
-#define LENGTH 256  /* 16 * 16 */
+#define LENGTH 64  /* 8 * 8 */
 #define FIXED_SCALE 16 // 固定小数点のスケーリング
 #define PI	(3.14159265f)
 // 固定小数点数の定義
 #define FIXED_POINT_SCALE 256 // 固定小数点のスケーリングファクター (2^8)
-#define FIXED_POINT_SHIFT 8 // 8ビットを整数部、8ビットを小数部とする
-#define FIXED_POINT_ONE (1 << FIXED_POINT_SHIFT)
+#define FIXED_POINT_SHIFT 6 // 10ビットを整数部、6ビットを小数部とする
 // 固定小数点数の変換ファクター
 #define FIXED_POINT_FACTOR (1 << FIXED_POINT_SHIFT)
+#define FIXED_POINT_ONE 		(1 << FIXED_POINT_SHIFT)			// 1を固定小数点で表現
+#define TO_FIXED_POINT(x)		((x) << FIXED_POINT_SHIFT)			// 整数を固定小数点に変換
+#define FROM_FIXED_POINT(x)		((x) >> FIXED_POINT_SHIFT)			// 固定小数点を整数に変換
+#define FIXED_POINT_MULT(a, b)	(((a) * (b)) >> FIXED_POINT_SHIFT)	// 固定小数点の乗算
+
+
 // 固定少数点数の型定義
 typedef int16_t fixed_point_t;
 // 矩形の構造体
@@ -67,5 +72,7 @@ extern	int16_t APL_mul_0p50(int16_t);
 extern	uint32_t APL_calculateCRC(uint8_t *, size_t);
 extern	uint16_t BCD_to_decimal(uint16_t);
 extern	uint16_t decimal_to_BCD(uint16_t);
-
+extern	uint16_t reorder_bits(uint16_t , const uint8_t order[16]);
+extern	uint16_t swap_nibbles8(uint16_t);
+extern	uint8_t swap_nibbles(uint8_t);
 #endif	/* IF_MATH_H */
